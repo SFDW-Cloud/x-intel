@@ -1,0 +1,224 @@
+# X-Intel
+
+**X-Intel** 是专为 **AI Agent 与开发者** 打造的**无界面静默后台（Headless）X.com (Twitter) 信息搜索、情报采集与本地 SQLite FTS5 知识库总控引擎**。
+
+传统 X 数据获取往往面临官方 API 昂贵、浏览器爬虫弹窗占资源且易触发前端水合阻塞、第三方公共接口频繁 500/503 限流等痛点。X-Intel 内置了基于 **X 2026 Web 原生纯 HTTP GraphQL 协议** 的自包含极速引擎（`x_graphql`）与 **6 大可插拔数据源智能路由**，在**不弹窗、不抢占桌面焦点、免配置 API Key 即可开箱运行**的前提下，通过标准 **Model Context Protocol (MCP · 双通道 `Stdio` + `Streamable HTTP`)**、**纯 JSON CLI** 与 **REST OpenAPI**，将全部 **24 个模块化情报工具** 与 **3 个结构化状态资源** 完整开放给本机及云端所有主流 AI 客户端。
+
+- **作者 X (Twitter)**：[@zhanx888](https://x.com/zhanx888)
+- **作者 Telegram**：[@zhanx888](https://t.me/zhanx888)
+- **Telegram 频道**：[点击订阅频道](https://t.me/+qy1p4ZKVVv5kMTI1)（https://t.me/+qy1p4ZKVVv5kMTI1）
+- **Telegram 交流群**：[点击加入交流群](https://t.me/+lHmFwetfHvkzMDE1)（https://t.me/+lHmFwetfHvkzMDE1）
+
+---
+
+## 核心特性概览
+
+- **纯 HTTP 原生 GraphQL 免 Key 开箱即用**：内置仅 ~290KB 的自包含 GraphQL 操作字典（覆盖 603 个只读 Query）与自动 `guest_token` 续期机制。**无需 API Key、无需账号 Cookie、无需启动浏览器渲染页面**，克隆仓库即可秒级查询单帖详情、万字 X Article 长文、完整对话线程与精选高赞评论、博主完整画像、**纯数字 `user_id` 反查**、**博主近期原创与精选高光推文**、**全球实时热榜爆款帖**及**公开社群动态**。
+- **单号静默登录 & 多账号 Cookie 号池自动轮换**：支持导入单号 `auth_token` + `ct0` 或配置多账号 `cookie_pool` 负载均衡；当单号触发 HTTP `429` 速率限制时，自动将该账号冷却 15 分钟并零中断切至池内下一健康账号，同时内置 ~0.8ms 离线无头 `x-client-transaction-id` 按需签名守护进程，毫秒级解锁全站搜索、搜博主（People + Typeahead）、无限翻页、X Lists 与个人书签同步。
+- **6 大可插拔数据源智能降级（`auto`）**：统一编排 `x_graphql`（内置纯 HTTP 主力）、`x_api`（官方 API v2）、`twitterapi_io`、`apify`、`browser`（Playwright 静默无头兜底）与 `public`（Bing RSS + FxTwitter/oEmbed 水合兜底），自动识别 Windows / 环境变量代理并透明降级。
+- **本地 SQLite + FTS5 中英文混合知识库**：采集到的所有推文与博主画像自动按 `tweet_id` 去重落盘，记录点赞/转发/浏览量变化曲线，支持毫秒级中英文混合全文检索、自定义标签与研究笔记沉淀、Watchlist 定时监控增量同步，以及一键导出 Markdown 情报简报（可选接入任意 OpenAI 兼容模型自动生成中文研报摘要）。
+- **全生态多 Agent 客户端兼容（17 款主流 AI 客户端 + 远程工作流）**：同时提供 **Stdio MCP**、**Streamable HTTP MCP (`/mcp`)**、**CLI (`--json`)** 与 **FastAPI OpenAPI (`/docs`)**，内置一键检测与无损配置写入器（修改前自动备份原配置）。
+
+---
+
+## 快速开始（1 分钟开箱即用）
+
+环境要求：**Python 3.10+**（可选：Node.js 18+ 与本地 Chrome / Edge / Chromium 用于登录态按需离线 `txid` 签名）。
+
+### 1. 克隆仓库并安装依赖
+
+```bash
+git clone https://github.com/SFDW-Cloud/x-intel.git
+cd x-intel
+pip install -r requirements.txt
+# 可选：注册全局 `xintel` 与 `xintel-mcp` 命令
+pip install -e .
+```
+
+### 2. 免配置直接实测（Windows 可直接用 `.\xintel.cmd`，macOS/Linux 可用 `./xintel.sh`）
+
+```bash
+# 查看 6 大数据源健康状态、自动识别的系统代理与本地库统计
+python -m x_intel status
+
+# 免登录拉取博主档案 + 最新原创推文 / 精选高光帖
+python -m x_intel user zhanx888 --limit 5
+python -m x_intel user OpenAI --tab highlights --limit 5
+
+# 免登录用纯数字 User ID 反查博主完整档案
+python -m x_intel lookup-user 4398626122 --json
+
+# 免登录获取 X 当下全球实时热榜爆款推文
+python -m x_intel trending --limit 10
+
+# 免登录深挖推文完整连载 Thread + 高赞评论区，并导出 Markdown 归档
+python -m x_intel thread https://x.com/jack/status/20 --export
+
+# 搜索关键词帖子 / 搜索领域博主
+python -m x_intel search "AI agent" --limit 10
+python -m x_intel search-users "AI" --limit 10
+
+# 在本地 SQLite FTS5 知识库中全文检索已收集内容
+python -m x_intel kb "agent" --sort likes --limit 20
+```
+
+---
+
+## 多 Agent 软件客户端一键接入（支持 17 款主流 AI 客户端 + HTTP 工作流）
+
+X-Intel 采用标准 **Model Context Protocol (MCP)** 双传输通道设计，内置 `install-mcp` 工具可自动扫描本机已安装的 AI 软件，自适应不同客户端的专属配置结构（包括标准 `mcpServers` JSON、VS Code `servers`、ZCode 嵌套 `mcp.servers`、OpenCode `type: "local"` 以及 OpenAI Codex `config.toml`），在写入前自动备份原配置文件：
+
+| 类别 | 支持一键配置接入的 AI 客户端与平台 |
+| :--- | :--- |
+| **桌面 AI IDE / 编辑器** | `Antigravity`、`Cursor`、`Windsurf`、`VS Code (GitHub Copilot MCP)`、`Trae`、`Qoder`、`Kiro`、`ZCode` |
+| **终端 AI Agent CLI** | `Claude Code`、`OpenAI Codex`、`Gemini CLI`、`OpenCode` |
+| **桌面客户端与独立插件** | `Claude Desktop`、`WorkBuddy`、`Cherry Studio`、`Cline`、`Roo Code` |
+| **远程与自动化工作流（Streamable HTTP）** | `Dify`、`n8n`、`LangGraph`、`OpenAI Agents SDK`、`FastMCP Client`（连接 `http://127.0.0.1:18765/mcp`） |
+
+```bash
+# 1. 扫描本机已安装的 AI 客户端
+python -m x_intel install-mcp --client detect
+
+# 2. 预览所有主流客户端的配置片段
+python -m x_intel install-mcp --client all
+
+# 3. 一键无损写入指定客户端（自动备份原文件，绝不覆盖其他 MCP 服务）：
+python -m x_intel install-mcp --client antigravity --write
+python -m x_intel install-mcp --client cursor --write
+python -m x_intel install-mcp --client claude-desktop --write
+python -m x_intel install-mcp --client claude-code --write
+python -m x_intel install-mcp --client windsurf --write
+python -m x_intel install-mcp --client codex --write
+python -m x_intel install-mcp --client vscode --write
+
+# 4. 启动后台 Streamable HTTP MCP 网关 + REST OpenAPI 服务（默认 127.0.0.1:18765）
+python -m x_intel serve --host 127.0.0.1 --port 18765
+```
+
+*(注：仓库 `integrations/antigravity-plugin/` 目录同时附带了开箱即用的插件包与 `x-intel-research` 技能文件。)*
+
+---
+
+## 全部 24 个模块化 MCP 工具与 3 个资源逐一详解
+
+### 一、全局状态、动态配置与多号池管理（2 个）
+| 工具名称 | 免 Cookie | 功能详解 |
+| :--- | :---: | :--- |
+| `x_status` | ✅ | 一次性获取 6 大数据源就绪状态、Cookie 号池规模、系统代理连通配置、SQLite 知识库统计（总推文、博主、热门标签）与最近采集运行日志。 |
+| `x_configure` | ✅ | 运行时热更新配置并立即生效：支持切换默认数据源、设置代理、填入 `x_bearer_token` / `twitterapi_io_key` / `apify_token`、注入单号 `x_auth_token` + `x_ct0` 或配置多账号 `cookie_pool` 号池。 |
+
+### 二、关键词高级搜索与推文深挖（3 个）
+| 工具名称 | 免 Cookie | 功能详解 |
+| :--- | :---: | :--- |
+| `x_search` | ✅（有兜底） | **高级语法搜索推文**：支持任意中英文关键词、布尔语法、限定多个博主（`from_users`）、话题标签（`hashtags`）、最低点赞/转发/回复阈值、语言（`lang`）、起止日期（`since`/`until`）、仅外链/仅媒体过滤以及 `top`（最热）/ `latest`（最新）排序，自动去重入库。 |
+| `x_get_tweet` | ✅ | **单条推文 / 万字 X Article 抓取**：输入推文 URL 或纯数字 Tweet ID，纯 HTTP 秒级提取完整正文、X Article 专栏全文、作者信息、点赞/转发/回复/收藏/浏览量、4K 最高码率 MP4 视频与高清原图直链、展开外链、引用推文（Quote）及 Community Notes。 |
+| `x_get_thread` | ✅ | **完整长贴连载（Thread）+ 高赞评论区深挖**：输入任意推文 URL 或数字 ID，自动按时间正序串起同作者的完整 Thread 连载，并按点赞热度提取评论区高赞回复，支持 `export_markdown=true` 一键落盘归档。 |
+
+### 三、博主检索、数字 ID 反查、分栏时间线与社交关系（5 个）
+| 工具名称 | 免 Cookie | 功能详解 |
+| :--- | :---: | :--- |
+| `x_lookup_user` | ✅ | **账号与纯数字 User ID 双向精确查询**：支持传入 `@username`、主页链接或**纯数字 `user_id`（如 `4398626122`）**，免登录纯 HTTP 秒级返回昵称、简介、粉丝数、关注数、总发帖数、认证类型、锁推状态（`protected`）、注册时间与头像横幅。 |
+| `x_search_users` | ✅（有兜底） | **按领域关键词或昵称搜博主**：登录态并发调用 X 原生 `People` 搜索与 `Typeahead` 实时联想；免登录态自动通过精确账号探测 + 热门话题推文作者聚合发现相关领域活跃大 V 并按粉丝量排序。 |
+| `x_user_timeline` | ✅ | **博主多维分栏时间线**：支持传 `@username` 或纯数字 `user_id`，支持 `tab` 切换 `tweets`（全部）、`originals`（纯原创主贴，**免登录直连**）、`highlights`（置顶精选高光代表作，**免登录直连**）、`articles`（长文专栏）、`photos`（图片）、`videos`（视频）。 |
+| `x_followers` | 需 Cookie | 拉取指定博主的粉丝列表（返回结构化 `users[]` 画像数组与下一页分页 `cursors`，自动存入本地博主库）。 |
+| `x_following` | 需 Cookie | 拉取指定博主的关注列表（返回结构化 `users[]` 画像数组与下一页分页 `cursors`，自动存入本地博主库）。 |
+
+### 四、全球实时热榜、列表（Lists）与公开社群（Communities）（4 个）
+| 工具名称 | 免 Cookie | 功能详解 |
+| :--- | :---: | :--- |
+| `x_trending` | ✅ | **免登录全球实时热榜**：直连 `GlobalTrending*LoggedOut` 原生接口，无需登录即可一键拉取 X 当下全球实时热议爆款推文并自动打标入库。 |
+| `x_explore` | 需 Cookie | 获取登录账号的个性化 Explore 探索页趋势与推荐流。 |
+| `x_list_tweets` | 需 Cookie/API | 输入 X List 链接或纯数字 List ID，拉取行业精选列表的最新推文流并自动归档。 |
+| `x_community_tweets` | ✅ | **免登录公开社群采集**：输入 X Community 链接或纯数字社群 ID，免登录直接拉取公开社群内的最新讨论帖。 |
+
+### 五、个人时间线、书签收藏、点赞、通知与通用底层查询（5 个）
+| 工具名称 | 免 Cookie | 功能详解 |
+| :--- | :---: | :--- |
+| `x_home_timeline` | 需 Cookie | 拉取当前账号首页时间线，支持 `mode="for_you"`（算法推荐流）与 `mode="following"`（纯关注时间流）及 `cursor` 分页。 |
+| `x_bookmarks` | 需 Cookie | **个人收藏夹同步与全文搜索**：拉取账号在 X 上收藏的书签推文，或通过 `query` 直接在个人书签内搜索特定关键词并同步至本地知识库。 |
+| `x_likes` | 需 Cookie | 按纯数字 `user_id` 或 `@username` 查询用户点赞过的推文列表。 |
+| `x_notifications` | 需 Cookie | 拉取账号通知时间线，支持 `All`（全部）、`Verified`（认证互动）、`Mentions`（提及我的）。 |
+| `x_raw_query` | 视操作而定 | **603 个原生只读 GraphQL 操作直通车**：指定内置字典中的任意 `query` 名称与业务变量，自动补齐全部 `__relay_internal__pv__*` 校验开关，并在底层硬件级拦截一切 `mutation` 写操作。 |
+
+### 六、长期监控清单（Watchlist）、本地 FTS5 知识库与 AI 研报导出（5 个）
+| 工具名称 | 免 Cookie | 功能详解 |
+| :--- | :---: | :--- |
+| `x_watchlist_manage` | ✅ | 持久化管理长期追踪目标：支持添加、列出、启停、删除指定**博主（`user`）**、**列表（`list`）**或**搜索词（`search`）**监控项，并绑定分类标签。 |
+| `x_watchlist_sync` | ✅ | 一键批量（或指定单个 ID）增量同步所有启用的监控目标，自动去重入库并返回每项新增/更新统计（可配合定时任务全自动跑日报）。 |
+| `x_kb_search` | ✅ | **零网络开销本地知识库检索**：基于 SQLite FTS5 + CJK 混合检索引擎，支持按中英文关键词、博主、自定义标签、最低点赞数、起止日期及相关性/热度/时间排序秒级查库。 |
+| `x_kb_annotate` | ✅ | 为本地知识库中的重点推文追加自定义分类标签或 AI 研判笔记，持续构建结构化私人情报库。 |
+| `x_export_digest` | ✅ | 按筛选条件将知识库推文聚合导出为排版清晰的 Markdown 情报简报文件（`data/exports/*.md`）；若配置了 OpenAI 兼容 LLM 接口，还可开启 `use_llm=true` 自动提炼中文核心趋势摘要。 |
+
+### 七、3 个只读 MCP 结构化资源（Resources）
+- `xintel://status`：数据源健康状态、代理配置与知识库实时统计快照。
+- `xintel://watchlist`：当前持久化的全部博主 / List / 关键词监控清单。
+- `xintel://recent-tweets`：本地知识库最新入库的 25 条推文快照。
+
+---
+
+## 解锁全站搜索、多号池加速与协议热更新（可选）
+
+1. **导入单号登录 Cookie（全程后台静默无弹窗）**：
+   ```bash
+   python -m x_intel import-cookies --auth-token "<你的auth_token>" --ct0 "<你的ct0>"
+   # 或安装 playwright 后运行 `python -m x_intel browser-login` 登录一次自动提取保存
+   ```
+2. **配置多账号 Cookie 号池（突破单号 15 分钟窗口限额）**：
+   在 `data/config.json`（或通过 MCP `x_configure`）中填入 `cookie_pool`，引擎将自动轮询并在单号遇到 `429` 时自动冷却切换：
+   ```json
+   {
+     "cookie_pool": [
+       {"label": "acc1", "auth_token": "...", "ct0": "..."},
+       {"label": "acc2", "auth_token": "...", "ct0": "..."}
+     ]
+   }
+   ```
+3. **前端协议在线热更新**：当 X.com 前端发版更新 GraphQL `queryId` 时，无需重装，执行一行命令即可在线同步最新字典与签名种子：
+   ```bash
+   python -m x_intel refresh-ops
+   ```
+
+---
+
+## 目录结构
+
+```text
+x-intel/
+├── xintel.cmd / xintel.sh          # Windows / macOS / Linux 免安装跨平台启动脚本
+├── pyproject.toml                  # 标准 Python 包定义（含 CLI 入口与内置静态资源打包规则）
+├── requirements.txt                # 极简核心依赖清单（httpx / pydantic / fastapi / uvicorn）
+├── .env.example                    # 环境变量配置模板
+├── x_intel/
+│   ├── graphql_client.py           # 内置 X 2026 纯 HTTP 异步 GraphQL 引擎（含多号池轮换、双模解析与自动翻页）
+│   ├── xrev_assets/                # 自包含 862 操作字典 pv_map.json 与 ~0.8ms 离线无头 txid 生成器
+│   ├── providers/                  # 6 大可插拔数据源适配器与 auto 智能降级路由器
+│   ├── storage.py                  # SQLite WAL + FTS5 中英文混合全文检索与互动历史知识库
+│   ├── digest.py                   # Markdown 研究简报生成器与可选 OpenAI 兼容 LLM 总结器
+│   ├── service.py                  # 统一业务编排层
+│   ├── mcp_server.py               # 标准 UTF-8 Stdio MCP Server（24 个工具 + 3 个资源）
+│   ├── api_server.py               # Streamable HTTP MCP (/mcp) + Headless REST OpenAPI + 定时同步服务
+│   ├── client_installer.py         # 17 款主流 AI 客户端自动识别、备份与无损配置注入器
+│   ├── refresh_ops.py              # 在线 GraphQL queryId 与 txid 种子热更新模块
+│   └── cli.py                      # 全功能命令行入口（全命令支持 --json）
+├── integrations/antigravity-plugin/# 开箱即用的插件清单与 x-intel-research 技能包
+└── tests/test_x_intel.py           # 自包含单元、协议握手与实网端到端测试套件
+```
+
+---
+
+## 数据安全、合规边界与开源许可
+
+- **本地数据完全隔离**：所有 SQLite 知识库文件、配置文件、导出的简报与你自己的登录凭证均仅保存在本机 `data/` 目录下（已在 `.gitignore` 中严格排除），不经过任何第三方服务器。
+- **严格只读与合规设计**：底层引擎强制拒绝一切写操作（`mutation`），不提供任何发帖、刷量、自动点赞或关注功能；严格遵守平台安全边界，绝不绕过验证码（CAPTCHA）或反机器人挑战。
+- **开源协议**：本项目基于 [MIT License](./LICENSE) 开源。
+
+---
+
+## 社区与交流
+
+问题反馈、功能建议与使用交流：
+
+- **X (Twitter)**：[@zhanx888](https://x.com/zhanx888)
+- **Telegram**：[@zhanx888](https://t.me/zhanx888)
+- **Telegram 频道**：[点击订阅频道](https://t.me/+qy1p4ZKVVv5kMTI1)
+- **Telegram 交流群**：[点击加入交流群](https://t.me/+lHmFwetfHvkzMDE1)
