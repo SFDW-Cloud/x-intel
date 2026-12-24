@@ -1,0 +1,12 @@
+{
+  "name": "x-intel",
+  "displayName": "X-Intel (X.com AI Intelligence)",
+  "version": "1.1.0",
+  "description": "Headless AI-native X.com (Twitter) search, creator discovery, live global trends, thread mining, and local SQLite FTS5 knowledge base via MCP.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "帮我在 X.com 搜索近期关于 AI Agent 的高热度讨论并整理成中文情报简报",
+    "拉取当下的 X 全球实时热榜爆款推文并总结核心科技热点",
+    "深挖这条 X 推文的完整 Thread 连载与高赞评论区并归档到本地知识库"
+  ]
+}
