@@ -1,0 +1,306 @@
+"""Headless background JSON HTTP API & optional periodic watchlist scheduler (no UI)."""
+
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from typing import Any, Optional
+
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field
+
+from . import __version__
+from .mcp_server import StdioMCPServer
+from .models import SearchSpec
+from .service import IntelService
+
+
+class SearchRequest(SearchSpec):
+    save: bool = True
+    tags: list[str] = Field(default_factory=list)
+
+
+class WatchCreateRequest(BaseModel):
+    target_type: str
+    value: str
+    label: str = ""
+    provider_override: str = "auto"
+    interval_minutes: int = 60
+    tags: list[str] = Field(default_factory=list)
+
+
+class AnnotateRequest(BaseModel):
+    tags: Optional[list[str]] = None
+    notes: Optional[str] = None
+
+
+class DigestRequest(BaseModel):
+    title: str = "X.com 信息情报简报"
+    query: str = ""
+    author: str = ""
+    tag: str = ""
+    min_likes: Optional[int] = None
+    since: str = ""
+    until: str = ""
+    sort: str = "likes"
+    limit: int = 30
+    use_llm: bool = False
+    llm_instruction: str = ""
+    write_file: bool = True
+
+
+class CookieImportRequest(BaseModel):
+    auth_token: str = ""
+    ct0: str = ""
+
+
+def create_app(data_dir: Optional[str] = None) -> FastAPI:
+    service = IntelService(data_dir=data_dir)
+    mcp_dispatcher = StdioMCPServer(data_dir=data_dir)
+    mcp_dispatcher.service = service
+
+    async def _scheduler_loop() -> None:
+        while True:
+            interval = service.config.sync_interval_minutes
+            if interval and interval > 0:
+                await asyncio.sleep(max(60, interval * 60))
+                try:
+                    await service.sync_watchlist()
+                except Exception:
+                    pass
+            else:
+                await asyncio.sleep(60)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        task = asyncio.create_task(_scheduler_loop())
+        try:
+            yield
+        finally:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    app = FastAPI(
+        title="X-Intel Headless JSON API",
+        version=__version__,
+        description="Silent headless background HTTP+JSON API for AI agents and automated X.com intelligence pipelines.",
+        lifespan=lifespan,
+    )
+
+    @app.get("/health")
+    async def health() -> dict[str, Any]:
+        return {"ok": True, "service": "x-intel", "version": __version__}
+
+    @app.get("/api/status")
+    async def status() -> dict[str, Any]:
+        return service.status()
+
+    @app.post("/api/search")
+    async def search(req: SearchRequest) -> dict[str, Any]:
+        try:
+            spec = SearchSpec(**req.model_dump(exclude={"save", "tags"}))
+            return await service.search(spec, save=req.save, tags=req.tags)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/users/{username}")
+    async def user_timeline(
+        username: str,
+        tab: str = "tweets",
+        limit: int = Query(default=20, ge=1, le=100),
+        include_replies: bool = False,
+        provider: str = "auto",
+        save: bool = True,
+    ) -> dict[str, Any]:
+        try:
+            return await service.user_timeline(
+                username,
+                tab=tab,
+                limit=limit,
+                include_replies=include_replies,
+                provider=provider,
+                save=save,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/lookup/user")
+    async def lookup_user(target: str, provider: str = "auto", save: bool = True) -> dict[str, Any]:
+        try:
+            return await service.lookup_user(target, provider=provider, save=save)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/search/users")
+    async def search_users(query: str, limit: int = Query(default=15, ge=1, le=100), save: bool = True) -> dict[str, Any]:
+        try:
+            return await service.search_users(query, limit=limit, save=save)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/trending")
+    async def trending(limit: int = Query(default=25, ge=1, le=100), search_tab: bool = False, save: bool = True) -> dict[str, Any]:
+        try:
+            return await service.trending(limit=limit, search_tab=search_tab, save=save)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/communities/{community_id}")
+    async def community_tweets(community_id: str, limit: int = Query(default=20, ge=1, le=100), save: bool = True) -> dict[str, Any]:
+        try:
+            return await service.community_tweets(community_id, limit=limit, save=save)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/bookmarks")
+    async def bookmarks(query: str = "", limit: int = Query(default=30, ge=1, le=100), save: bool = True) -> dict[str, Any]:
+        try:
+            return await service.bookmarks(query=query, limit=limit, save=save)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/tweets/{tweet_id}")
+    async def get_tweet(tweet_id: str, provider: str = "auto", save: bool = True) -> dict[str, Any]:
+        try:
+            return await service.get_tweet(tweet_id, provider=provider, save=save)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/threads/{tweet_id}")
+    async def get_thread(
+        tweet_id: str,
+        max_replies: int = Query(default=30, ge=0, le=100),
+        provider: str = "auto",
+        save: bool = True,
+        export_markdown: bool = False,
+    ) -> dict[str, Any]:
+        try:
+            return await service.get_thread(
+                tweet_id,
+                max_replies=max_replies,
+                provider=provider,
+                save=save,
+                export_markdown=export_markdown,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/lists/{list_id}")
+    async def list_tweets(
+        list_id: str,
+        limit: int = Query(default=30, ge=1, le=100),
+        provider: str = "auto",
+        save: bool = True,
+    ) -> dict[str, Any]:
+        try:
+            return await service.list_tweets(list_id, limit=limit, provider=provider, save=save)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/watchlist")
+    async def list_watches() -> dict[str, Any]:
+        return {"ok": True, "watches": service.list_watches()}
+
+    @app.post("/api/watchlist")
+    async def add_watch(req: WatchCreateRequest) -> dict[str, Any]:
+        try:
+            return service.add_watch(**req.model_dump())
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.delete("/api/watchlist/{watch_id}")
+    async def delete_watch(watch_id: int) -> dict[str, Any]:
+        return service.delete_watch(watch_id)
+
+    @app.post("/api/watchlist/sync")
+    async def sync_watchlist(watch_id: Optional[int] = None, limit_per_target: int = 20) -> dict[str, Any]:
+        return await service.sync_watchlist(watch_id=watch_id, limit_per_target=limit_per_target)
+
+    @app.get("/api/kb/search")
+    async def kb_search(
+        query: str = "",
+        author: str = "",
+        tag: str = "",
+        min_likes: Optional[int] = None,
+        since: str = "",
+        until: str = "",
+        sort: str = "latest",
+        limit: int = Query(default=30, ge=1, le=200),
+        offset: int = Query(default=0, ge=0),
+    ) -> dict[str, Any]:
+        return service.kb_search(
+            query=query,
+            author=author,
+            tag=tag,
+            min_likes=min_likes,
+            since=since,
+            until=until,
+            sort=sort,
+            limit=limit,
+            offset=offset,
+        )
+
+    @app.patch("/api/kb/tweets/{tweet_id}")
+    async def kb_annotate(tweet_id: str, req: AnnotateRequest) -> dict[str, Any]:
+        try:
+            return service.kb_annotate(tweet_id, tags=req.tags, notes=req.notes)
+        except Exception as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/api/digest")
+    async def export_digest(req: DigestRequest) -> dict[str, Any]:
+        return await service.export_digest(**req.model_dump())
+
+    @app.post("/api/cookies")
+    async def import_cookies(req: CookieImportRequest) -> dict[str, Any]:
+        try:
+            return service.import_cookies(auth_token=req.auth_token, ct0=req.ct0)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/config")
+    async def update_config(updates: dict[str, Any]) -> dict[str, Any]:
+        return service.configure(updates)
+
+    # ---------- Standard MCP Streamable HTTP Endpoint (/mcp) ----------
+
+    @app.get("/mcp")
+    async def mcp_info() -> dict[str, Any]:
+        return {
+            "name": "x-intel",
+            "version": __version__,
+            "transport": "streamable-http",
+            "endpoint": "/mcp",
+            "description": "POST JSON-RPC 2.0 MCP requests to /mcp",
+        }
+
+    @app.post("/mcp", response_model=None)
+    async def mcp_streamable_http(request: Request) -> Any:
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            return {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}}
+
+        if isinstance(payload, list):
+            replies = []
+            for item in payload:
+                if isinstance(item, dict):
+                    rep = await mcp_dispatcher.handle_message(item)
+                    if rep is not None:
+                        replies.append(rep)
+            if not replies:
+                return Response(status_code=202)
+            return replies
+
+        if isinstance(payload, dict):
+            reply = await mcp_dispatcher.handle_message(payload)
+            if reply is None:
+                return Response(status_code=202)
+            return reply
+
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
+
+    return app
