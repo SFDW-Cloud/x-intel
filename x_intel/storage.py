@@ -27,6 +27,7 @@ class IntelStorage:
         conn = sqlite3.connect(str(self.db_path), timeout=15.0)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA busy_timeout=15000;")
         conn.execute("PRAGMA foreign_keys=ON;")
         try:
             yield conn
@@ -163,6 +164,28 @@ class IntelStorage:
                     started_at TEXT NOT NULL,
                     finished_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS discovered_pools (
+                    username_lower TEXT PRIMARY KEY,
+                    username TEXT NOT NULL DEFAULT '',
+                    display_name TEXT NOT NULL DEFAULT '',
+                    followers_count INTEGER NOT NULL DEFAULT 0,
+                    market TEXT NOT NULL DEFAULT 'en',
+                    discovery_reason TEXT NOT NULL DEFAULT '',
+                    sample_tweet_id TEXT NOT NULL DEFAULT '',
+                    sample_tweet_url TEXT NOT NULL DEFAULT '',
+                    sample_text TEXT NOT NULL DEFAULT '',
+                    sample_likes INTEGER NOT NULL DEFAULT 0,
+                    sample_views INTEGER NOT NULL DEFAULT 0,
+                    outlier_ratio REAL NOT NULL DEFAULT 0.0,
+                    quoted_by_count INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL DEFAULT 'new',
+                    hit_count INTEGER NOT NULL DEFAULT 1,
+                    first_seen_at TEXT NOT NULL DEFAULT '',
+                    last_seen_at TEXT NOT NULL DEFAULT ''
+                );
+                CREATE INDEX IF NOT EXISTS idx_discovered_pools_market ON discovered_pools(market, status);
+                CREATE INDEX IF NOT EXISTS idx_discovered_pools_outlier ON discovered_pools(outlier_ratio DESC);
                 """
             )
 
@@ -723,6 +746,112 @@ class IntelStorage:
             cur = conn.execute("DELETE FROM watch_targets WHERE id = ?", (watch_id,))
             return cur.rowcount > 0
 
+    # ---------- Anti-Bubble Discovered Wild Pools ----------
+
+    def upsert_discovered_pool(
+        self,
+        *,
+        username: str,
+        display_name: str = "",
+        followers_count: int = 0,
+        market: str = "en",
+        discovery_reason: str = "",
+        sample_tweet_id: str = "",
+        sample_tweet_url: str = "",
+        sample_text: str = "",
+        sample_likes: int = 0,
+        sample_views: int = 0,
+        outlier_ratio: float = 0.0,
+        quoted_by_count: int = 0,
+    ) -> dict[str, Any]:
+        uname = (username or "").strip().lstrip("@")
+        ulow = uname.lower()
+        now = utc_now_iso()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO discovered_pools(
+                    username_lower, username, display_name, followers_count, market,
+                    discovery_reason, sample_tweet_id, sample_tweet_url, sample_text,
+                    sample_likes, sample_views, outlier_ratio, quoted_by_count,
+                    status, hit_count, first_seen_at, last_seen_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', 1, ?, ?)
+                ON CONFLICT(username_lower) DO UPDATE SET
+                    username = excluded.username,
+                    display_name = CASE WHEN excluded.display_name != '' THEN excluded.display_name ELSE discovered_pools.display_name END,
+                    followers_count = MAX(excluded.followers_count, discovered_pools.followers_count),
+                    market = CASE WHEN excluded.market != 'other' THEN excluded.market ELSE discovered_pools.market END,
+                    discovery_reason = CASE WHEN excluded.outlier_ratio >= discovered_pools.outlier_ratio THEN excluded.discovery_reason ELSE discovered_pools.discovery_reason END,
+                    sample_tweet_id = CASE WHEN excluded.sample_likes >= discovered_pools.sample_likes THEN excluded.sample_tweet_id ELSE discovered_pools.sample_tweet_id END,
+                    sample_tweet_url = CASE WHEN excluded.sample_likes >= discovered_pools.sample_likes THEN excluded.sample_tweet_url ELSE discovered_pools.sample_tweet_url END,
+                    sample_text = CASE WHEN excluded.sample_likes >= discovered_pools.sample_likes THEN excluded.sample_text ELSE discovered_pools.sample_text END,
+                    sample_likes = MAX(excluded.sample_likes, discovered_pools.sample_likes),
+                    sample_views = MAX(excluded.sample_views, discovered_pools.sample_views),
+                    outlier_ratio = MAX(excluded.outlier_ratio, discovered_pools.outlier_ratio),
+                    quoted_by_count = MAX(excluded.quoted_by_count, discovered_pools.quoted_by_count),
+                    hit_count = discovered_pools.hit_count + 1,
+                    last_seen_at = excluded.last_seen_at
+                """,
+                (
+                    ulow,
+                    uname,
+                    display_name,
+                    int(followers_count or 0),
+                    market or "en",
+                    discovery_reason[:300],
+                    sample_tweet_id,
+                    sample_tweet_url,
+                    sample_text[:300],
+                    int(sample_likes or 0),
+                    int(sample_views or 0),
+                    float(outlier_ratio or 0.0),
+                    int(quoted_by_count or 0),
+                    now,
+                    now,
+                ),
+            )
+            row = conn.execute("SELECT * FROM discovered_pools WHERE username_lower = ?", (ulow,)).fetchone()
+        return dict(row)
+
+    def list_discovered_pools(
+        self,
+        *,
+        market: str = "all",
+        status: str = "all",
+        limit: int = 30,
+    ) -> list[dict[str, Any]]:
+        conds: list[str] = []
+        params: list[Any] = []
+        if market and market != "all":
+            conds.append("market = ?")
+            params.append(market.strip().lower())
+        if status and status != "all":
+            conds.append("status = ?")
+            params.append(status.strip().lower())
+        where_sql = ("WHERE " + " AND ".join(conds)) if conds else ""
+        params.append(max(1, min(int(limit or 30), 200)))
+        with self._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT * FROM discovered_pools
+                {where_sql}
+                ORDER BY quoted_by_count DESC, outlier_ratio DESC, sample_likes DESC
+                LIMIT ?
+                """,
+                params,
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def update_discovered_pool_status(self, username: str, status: str) -> Optional[dict[str, Any]]:
+        ulow = (username or "").strip().lstrip("@").lower()
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE discovered_pools SET status = ?, last_seen_at = ? WHERE username_lower = ?",
+                (status, utc_now_iso(), ulow),
+            )
+            row = conn.execute("SELECT * FROM discovered_pools WHERE username_lower = ?", (ulow,)).fetchone()
+        return dict(row) if row else None
+
     # ---------- Run Logs & Stats ----------
 
     def record_run(
@@ -772,6 +901,7 @@ class IntelStorage:
             total_authors = conn.execute("SELECT COUNT(*) FROM authors").fetchone()[0]
             total_watches = conn.execute("SELECT COUNT(*) FROM watch_targets").fetchone()[0]
             enabled_watches = conn.execute("SELECT COUNT(*) FROM watch_targets WHERE enabled = 1").fetchone()[0]
+            discovered_pools_count = conn.execute("SELECT COUNT(*) FROM discovered_pools").fetchone()[0]
             top_authors = [
                 {"username": r["author_username"], "count": r["cnt"], "total_likes": r["sum_likes"]}
                 for r in conn.execute(
@@ -806,6 +936,7 @@ class IntelStorage:
             "total_authors": total_authors,
             "total_watches": total_watches,
             "enabled_watches": enabled_watches,
+            "discovered_pools_count": discovered_pools_count,
             "top_authors": top_authors,
             "by_provider": by_provider,
             "top_tags": top_tags,

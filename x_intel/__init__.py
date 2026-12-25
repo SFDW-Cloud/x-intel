@@ -1,3 +1,3 @@
-"""X-Intel: AI-powered X.com intelligence search, collection, and knowledge base toolkit."""
+"""X-Intel: AI-powered X.com intelligence search, collection, and anti-bubble radar toolkit."""
 
-__version__ = "1.1.1"
+__version__ = "1.3.0"

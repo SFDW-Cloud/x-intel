@@ -54,6 +54,20 @@ class CookieImportRequest(BaseModel):
     ct0: str = ""
 
 
+class RadarScanRequest(BaseModel):
+    target_market: str = "both"
+    mode: str = "fast"
+    layers: Optional[list[str]] = None
+    hours_window: int = 24
+    min_likes_en: int = 200
+    min_likes_jp: int = 100
+    min_likes_cn: int = 40
+    custom_keywords: Optional[list[str]] = None
+    check_arbitrage: bool = True
+    auto_discover_pools: bool = True
+    limit: int = 20
+
+
 def create_app(data_dir: Optional[str] = None) -> FastAPI:
     service = IntelService(data_dir=data_dir)
     mcp_dispatcher = StdioMCPServer(data_dir=data_dir)
@@ -95,8 +109,12 @@ def create_app(data_dir: Optional[str] = None) -> FastAPI:
         return {"ok": True, "service": "x-intel", "version": __version__}
 
     @app.get("/api/status")
-    async def status() -> dict[str, Any]:
-        return service.status()
+    async def status(verify_online: bool = False, renew_session: bool = True) -> dict[str, Any]:
+        return await service.status_async(verify_online=verify_online, renew_session=renew_session)
+
+    @app.post("/api/auth/verify")
+    async def verify_auth(renew_session: bool = True) -> dict[str, Any]:
+        return await service.verify_auth(renew_session=renew_session)
 
     @app.post("/api/search")
     async def search(req: SearchRequest) -> dict[str, Any]:
@@ -110,7 +128,7 @@ def create_app(data_dir: Optional[str] = None) -> FastAPI:
     async def user_timeline(
         username: str,
         tab: str = "tweets",
-        limit: int = Query(default=20, ge=1, le=500),
+        limit: int = Query(default=20, ge=1, le=1500),
         sort_by_likes: bool = False,
         include_replies: bool = False,
         provider: str = "auto",
@@ -130,9 +148,51 @@ def create_app(data_dir: Optional[str] = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc))
 
     @app.get("/api/lookup/user")
-    async def lookup_user(target: str, provider: str = "auto", save: bool = True) -> dict[str, Any]:
+    async def lookup_user(
+        target: str,
+        include_monetization: bool = False,
+        provider: str = "auto",
+        save: bool = True,
+    ) -> dict[str, Any]:
         try:
-            return await service.lookup_user(target, provider=provider, save=save)
+            return await service.lookup_user(
+                target,
+                include_monetization=include_monetization,
+                provider=provider,
+                save=save,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/lookup/batch-users")
+    async def batch_users(ids: str, hydrate_full: bool = False, save: bool = True) -> dict[str, Any]:
+        try:
+            id_list = [x.strip() for x in ids.split(",") if x.strip()]
+            return await service.batch_users(id_list, hydrate_full=hydrate_full, save=save)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/monetization/{target}")
+    async def creator_monetization(target: str) -> dict[str, Any]:
+        try:
+            return await service.creator_monetization(target)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/archeology/{target}")
+    async def account_archeology(
+        target: str,
+        max_highlight_pages: int = Query(default=35, ge=1, le=120),
+        use_auth_search: bool = True,
+        save: bool = True,
+    ) -> dict[str, Any]:
+        try:
+            return await service.account_archeology(
+                target,
+                max_highlight_pages=max_highlight_pages,
+                use_auth_search=use_auth_search,
+                save=save,
+            )
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
@@ -151,9 +211,21 @@ def create_app(data_dir: Optional[str] = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc))
 
     @app.get("/api/communities/{community_id}")
-    async def community_tweets(community_id: str, limit: int = Query(default=20, ge=1, le=100), save: bool = True) -> dict[str, Any]:
+    async def community_tweets(
+        community_id: str,
+        mode: str = "latest",
+        include_info: bool = True,
+        limit: int = Query(default=20, ge=1, le=200),
+        save: bool = True,
+    ) -> dict[str, Any]:
         try:
-            return await service.community_tweets(community_id, limit=limit, save=save)
+            return await service.community_tweets(
+                community_id,
+                limit=limit,
+                mode=mode,
+                include_info=include_info,
+                save=save,
+            )
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
@@ -266,6 +338,38 @@ def create_app(data_dir: Optional[str] = None) -> FastAPI:
     @app.post("/api/config")
     async def update_config(updates: dict[str, Any]) -> dict[str, Any]:
         return service.configure(updates)
+
+    @app.post("/api/radar/scan")
+    async def radar_scan(req: RadarScanRequest) -> dict[str, Any]:
+        return await service.radar_scan(**req.model_dump())
+
+    @app.get("/api/radar/pools")
+    async def radar_pools(
+        action: str = "list",
+        market: str = "all",
+        status: str = "all",
+        query: str = "",
+        username: str = "",
+        min_likes: int = 120,
+        limit: int = 25,
+    ) -> dict[str, Any]:
+        return await service.discover_pools(
+            action=action,
+            market=market,
+            status=status,
+            query=query,
+            username=username,
+            min_likes=min_likes,
+            limit=limit,
+        )
+
+    @app.get("/api/radar/arbitrage")
+    async def radar_arbitrage(tweet: str = "", query: str = "", hours: int = 36) -> dict[str, Any]:
+        return await service.arbitrage_check(tweet_url_or_id=tweet, topic_query=query, hours_window=hours)
+
+    @app.get("/api/radar/seeds")
+    async def radar_seeds(action: str = "list") -> dict[str, Any]:
+        return service.seed_packs(action=action)
 
     # ---------- Standard MCP Streamable HTTP Endpoint (/mcp) ----------
 

@@ -12,6 +12,7 @@ from .models import SearchSpec, TweetRecord, WatchTarget, utc_now_iso
 from .providers.base import ProviderError
 from .providers.router import ProviderRouter
 from .query_builder import parse_list_id, parse_tweet_ref, parse_username
+from .radar import SEED_PACKS, AntiBubbleRadarEngine, analyze_tweet_signals
 from .storage import IntelStorage
 
 
@@ -23,6 +24,7 @@ class IntelService:
         self.config: AppConfig = load_config(data_dir=data_dir)
         self.storage = IntelStorage(self.config.db_path())
         self.router = ProviderRouter(self.config)
+        self.radar = AntiBubbleRadarEngine(self)
 
     def reload_config(self) -> AppConfig:
         self.config = load_config(data_dir=self.data_dir)
@@ -33,10 +35,43 @@ class IntelService:
         return {
             "ok": True,
             "config": self.config.masked_dict(),
+            "auth_session": self.router.graphql_provider().inspect_cookie_lifetimes(),
             "providers": [h.model_dump() for h in self.router.health_report()],
             "storage": self.storage.get_stats(),
             "recent_runs": self.storage.list_runs(limit=10),
         }
+
+    async def status_async(
+        self,
+        *,
+        verify_online: bool = False,
+        renew_session: bool = True,
+    ) -> dict[str, Any]:
+        import time as _time
+
+        gql = self.router.graphql_provider()
+        lifetimes = gql.inspect_cookie_lifetimes()
+        last_ver = lifetimes.get("last_online_verification") or {}
+        last_ts = float(last_ver.get("checked_timestamp") or 0.0)
+        stale_auto_check = bool(lifetimes.get("authenticated") and (_time.time() - last_ts) >= 1800.0)
+
+        live_verification = None
+        if lifetimes.get("authenticated") and (verify_online or stale_auto_check):
+            live_verification = await gql.verify_and_renew_sessions(renew_home=renew_session)
+            lifetimes = live_verification.get("lifetimes") or gql.inspect_cookie_lifetimes()
+
+        return {
+            "ok": True,
+            "config": self.config.masked_dict(),
+            "auth_session": lifetimes,
+            "online_auth_probe": live_verification,
+            "providers": [h.model_dump() for h in self.router.health_report()],
+            "storage": self.storage.get_stats(),
+            "recent_runs": self.storage.list_runs(limit=10),
+        }
+
+    async def verify_auth(self, *, renew_session: bool = True) -> dict[str, Any]:
+        return await self.router.graphql_provider().verify_and_renew_sessions(renew_home=renew_session)
 
     def configure(self, updates: dict[str, Any]) -> dict[str, Any]:
         self.config = save_config_updates(updates, data_dir=self.config.data_dir)
@@ -228,10 +263,11 @@ class IntelService:
         self,
         username_or_id: str,
         *,
+        include_monetization: bool = False,
         provider: str = "auto",
         save: bool = True,
     ) -> dict[str, Any]:
-        """Lookup user profile by @username, profile URL, OR numeric X User Rest ID."""
+        """Lookup user profile by @username, profile URL, OR numeric X User Rest ID (optional paid subscriber inspection)."""
         cleaned = (username_or_id or "").strip()
         if not cleaned:
             raise ProviderError("请提供 @用户名、主页链接或纯数字 User ID")
@@ -247,13 +283,88 @@ class IntelService:
             raise ProviderError(f"未找到用户: {username_or_id}")
         if save:
             self.storage.upsert_author(prof)
-        return {
+
+        monetization = None
+        if include_monetization and prof.user_id:
+            try:
+                monetization = await self.router.graphql_provider().get_creator_monetization(prof.user_id)
+            except Exception as exc:
+                warnings.append(f"付费订阅数据读取受限: {exc}")
+
+        out: dict[str, Any] = {
             "ok": True,
             "provider_used": prov_used,
             "fallback_chain": chain,
             "warnings": warnings,
             "profile": prof.model_dump(exclude={"raw"}),
         }
+        if monetization is not None:
+            out["monetization"] = monetization
+        return out
+
+    async def batch_users(
+        self,
+        user_ids: list[str],
+        *,
+        hydrate_full: bool = False,
+        save: bool = True,
+    ) -> dict[str, Any]:
+        """Batch-resolve multiple numeric X User IDs in zero-login Guest mode."""
+        gql = self.router.graphql_provider()
+        profiles = await gql.get_batch_users(user_ids, hydrate_full=hydrate_full)
+        if save:
+            for p in profiles:
+                if p.username:
+                    self.storage.upsert_author(p)
+        return {
+            "ok": True,
+            "provider_used": gql.name,
+            "requested_count": len(user_ids),
+            "count": len(profiles),
+            "hydrate_full": hydrate_full,
+            "users": [p.model_dump(exclude={"raw"}) for p in profiles],
+        }
+
+    async def creator_monetization(self, username_or_id: str) -> dict[str, Any]:
+        """Inspect a creator's real paid subscriber count & paid conversion ratio (works without login!)."""
+        cleaned = (username_or_id or "").strip()
+        if not cleaned:
+            raise ProviderError("请提供 @用户名、主页链接或纯数字 User ID")
+        target = cleaned if cleaned.isdigit() else parse_username(cleaned)
+        if not target:
+            raise ProviderError(f"无法解析目标用户: {username_or_id}")
+        gql = self.router.graphql_provider()
+        res = await gql.get_creator_monetization(target)
+        return {"ok": True, "provider_used": gql.name, **res}
+
+    async def account_archeology(
+        self,
+        username_or_id: str,
+        *,
+        max_highlight_pages: int = 35,
+        use_auth_search: bool = True,
+        save: bool = True,
+    ) -> dict[str, Any]:
+        """Pinpoint exact millisecond account creation timestamp, earliest/first tweet, and fake-old-account flags."""
+        cleaned = (username_or_id or "").strip()
+        if not cleaned:
+            raise ProviderError("请提供 @用户名、主页链接或纯数字 User ID")
+        target = cleaned if cleaned.isdigit() else parse_username(cleaned)
+        if not target:
+            raise ProviderError(f"无法解析目标用户: {username_or_id}")
+        gql = self.router.graphql_provider()
+        res = await gql.get_account_archeology(
+            target,
+            max_highlight_pages=max(1, min(int(max_highlight_pages or 35), 120)),
+            use_auth_search=use_auth_search,
+        )
+        if save and res.get("earliest_tweet") and isinstance(res["earliest_tweet"], dict):
+            try:
+                tw = TweetRecord(**res["earliest_tweet"])
+                self.storage.upsert_tweets([tw], extra_tags=["archeology:earliest_tweet", f"user:{res['username'].lower()}"])
+            except Exception:
+                pass
+        return {"ok": True, "provider_used": gql.name, **res}
 
     async def search_users(
         self,
@@ -368,23 +479,27 @@ class IntelService:
         community_id: str,
         *,
         limit: int = 20,
+        mode: str = "latest",
+        include_info: bool = True,
         save: bool = True,
         tags: Optional[list[str]] = None,
     ) -> dict[str, Any]:
-        """Fetch posts from a public X Community (works without login via native x_graphql)."""
+        """Fetch posts & metadata/rules from a public X Community (`latest`, `ranked` top posts, or `media` demo videos)."""
         m = parse_list_id(community_id)  # extracts numeric ID from URL or raw digits
         if not m:
             raise ProviderError(f"无效的 Community ID 或链接: {community_id}")
+        norm_mode = mode if mode in {"latest", "ranked", "media"} else "latest"
         started = utc_now_iso()
         gql = self.router.graphql_provider()
-        tweets = await gql.get_community_tweets(m, limit=limit)
+        comm_info = await gql.get_community_info(m) if include_info else None
+        tweets = await gql.get_community_tweets(m, limit=limit, mode=norm_mode)  # type: ignore[arg-type]
         new_cnt, upd_cnt = (0, 0)
         if save and tweets:
-            merged_tags = list(dict.fromkeys([*(tags or []), f"community:{m}"]))
+            merged_tags = list(dict.fromkeys([*(tags or []), f"community:{m}", f"community_mode:{norm_mode}"]))
             new_cnt, upd_cnt = self.storage.upsert_tweets(tweets, extra_tags=merged_tags)
         self.storage.record_run(
             run_type="community",
-            target=m,
+            target=f"{m}:{norm_mode}",
             provider_used=gql.name,
             fetched_count=len(tweets),
             stored_new=new_cnt,
@@ -395,6 +510,8 @@ class IntelService:
         return {
             "ok": True,
             "community_id": m,
+            "mode": norm_mode,
+            "community_info": comm_info,
             "provider_used": gql.name,
             "count": len(tweets),
             "stored_new": new_cnt,
@@ -930,3 +1047,198 @@ class IntelService:
             "export_path": export_path,
             "markdown": md,
         }
+
+    # ---------- Anti-Bubble 5-Layer Radar & CN/JP Cross-Market Arbitrage ----------
+
+    async def radar_scan(
+        self,
+        *,
+        target_market: str = "both",
+        mode: str = "fast",
+        layers: Optional[list[str]] = None,
+        hours_window: int = 24,
+        min_likes_en: int = 200,
+        min_likes_jp: int = 100,
+        min_likes_cn: int = 40,
+        custom_keywords: Optional[list[str]] = None,
+        check_arbitrage: bool = True,
+        auto_discover_pools: bool = True,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        return await self.radar.scan(
+            target_market=target_market,
+            mode=mode,
+            layers=layers,
+            hours_window=hours_window,
+            min_likes_en=min_likes_en,
+            min_likes_jp=min_likes_jp,
+            min_likes_cn=min_likes_cn,
+            custom_keywords=custom_keywords,
+            check_arbitrage=check_arbitrage,
+            auto_discover_pools=auto_discover_pools,
+            limit=limit,
+        )
+
+    async def arbitrage_check(
+        self,
+        *,
+        tweet_url_or_id: str = "",
+        topic_query: str = "",
+        hours_window: int = 36,
+    ) -> dict[str, Any]:
+        return await self.radar.check_topic_arbitrage(
+            tweet_url_or_id=tweet_url_or_id,
+            topic_query=topic_query,
+            hours_window=hours_window,
+        )
+
+    async def discover_pools(
+        self,
+        *,
+        action: str = "list",
+        market: str = "all",
+        status: str = "all",
+        query: str = "",
+        username: str = "",
+        min_likes: int = 120,
+        limit: int = 25,
+    ) -> dict[str, Any]:
+        act = (action or "list").strip().lower()
+        if act == "list":
+            pools = self.storage.list_discovered_pools(market=market, status=status, limit=limit)
+            return {"ok": True, "action": "list", "count": len(pools), "pools": pools}
+
+        if act == "promote":
+            uname = parse_username(username)
+            if not uname:
+                raise ProviderError("promote 操作需要传入要转正的 username")
+            updated = self.storage.update_discovered_pool_status(uname, "promoted")
+            watch_res = self.add_watch(
+                target_type="user",
+                value=uname,
+                label=f"[破圈发现] @{uname}",
+                tags=["promoted_pool", f"market:{(updated or {}).get('market', market or 'all')}"],
+            )
+            return {"ok": True, "action": "promote", "pool": updated, "watch": watch_res.get("watch")}
+
+        if act == "dismiss":
+            uname = parse_username(username)
+            if not uname:
+                raise ProviderError("dismiss 操作需要传入 username")
+            updated = self.storage.update_discovered_pool_status(uname, "dismissed")
+            return {"ok": True, "action": "dismiss", "pool": updated}
+
+        if act == "probe":
+            # Active zero-prior probe: search wild high-engagement posts & strictly filter OUT all known watchlist/seed accounts
+            known = self.radar._known_handles_set()
+            lang = "ja" if market == "jp" else ("zh" if market == "cn" else ("en" if market == "en" else ""))
+            base_q = query.strip() or (
+                "(AI OR 生成AI OR プロンプト OR 個人開発 OR エージェント)"
+                if market == "jp"
+                else (
+                    "(AI OR 提示词 OR 开源 OR 额度 OR Agent OR MCP)"
+                    if market == "cn"
+                    else "(AI OR LLM OR agent OR MCP OR open-source OR prompt)"
+                )
+            )
+            res = await self.search(
+                SearchSpec(
+                    query=base_q,
+                    lang=lang,
+                    min_likes=max(20, int(min_likes or 120)),
+                    exclude_retweets=True,
+                    exclude_replies=True,
+                    sort="top",
+                    limit=min(60, max(20, limit * 2)),
+                ),
+                save=True,
+                tags=["radar:wild_probe"],
+            )
+            discovered: list[dict[str, Any]] = []
+            for raw_tw in res.get("tweets") or []:
+                tw = TweetRecord(**raw_tw)
+                if not tw.author_username or tw.author_username.lower() in known:
+                    continue
+                sig = analyze_tweet_signals(tw, known_handles=known)
+                rec = self.storage.upsert_discovered_pool(
+                    username=tw.author_username,
+                    display_name=tw.author_name,
+                    followers_count=tw.author_followers,
+                    market=sig["market"],
+                    discovery_reason=f"主动破圈探针 ({base_q[:40]}) | 撬动比 {sig['outlier_ratio']}x",
+                    sample_tweet_id=tw.tweet_id,
+                    sample_tweet_url=tw.url,
+                    sample_text=(tw.text or "")[:240],
+                    sample_likes=int(tw.metrics.likes or 0),
+                    sample_views=int(tw.metrics.views or 0),
+                    outlier_ratio=float(sig["outlier_ratio"]),
+                    quoted_by_count=0,
+                )
+                discovered.append(rec)
+            discovered.sort(key=lambda x: (x["outlier_ratio"], x["sample_likes"]), reverse=True)
+            return {
+                "ok": True,
+                "action": "probe",
+                "query": base_q,
+                "market": market,
+                "newly_discovered_count": len(discovered[:limit]),
+                "pools": discovered[:limit],
+            }
+
+        raise ProviderError(f"不支持的 discover_pools action: {action}")
+
+    def seed_packs(
+        self,
+        *,
+        action: str = "list",
+        packs: Optional[list[str]] = None,
+    ) -> dict[str, Any]:
+        act = (action or "list").strip().lower()
+        selected_keys = [k for k in (packs or list(SEED_PACKS.keys())) if k in SEED_PACKS]
+        if act == "list":
+            summary = {
+                k: {
+                    "title": SEED_PACKS[k]["title"],
+                    "market": SEED_PACKS[k]["market"],
+                    "accounts_count": len(SEED_PACKS[k].get("accounts") or []),
+                    "searches_count": len(SEED_PACKS[k].get("searches") or []),
+                    "communities_count": len(SEED_PACKS[k].get("communities") or []),
+                    "accounts": SEED_PACKS[k].get("accounts") or [],
+                    "searches": SEED_PACKS[k].get("searches") or [],
+                    "communities": SEED_PACKS[k].get("communities") or [],
+                }
+                for k in selected_keys
+            }
+            return {"ok": True, "action": "list", "packs": summary}
+
+        if act == "install":
+            installed_users = 0
+            installed_searches = 0
+            for k in selected_keys:
+                pack = SEED_PACKS[k]
+                mkt = pack["market"]
+                for acc in pack.get("accounts") or []:
+                    self.add_watch(
+                        target_type="user",
+                        value=acc["username"],
+                        label=acc.get("label") or acc["username"],
+                        tags=[f"seed:{k}", f"market:{mkt}"],
+                    )
+                    installed_users += 1
+                for sq in pack.get("searches") or []:
+                    self.add_watch(
+                        target_type="search",
+                        value=sq["query"],
+                        label=sq["label"],
+                        tags=[f"seed:{k}", *(sq.get("tags") or [])],
+                    )
+                    installed_searches += 1
+            return {
+                "ok": True,
+                "action": "install",
+                "installed_packs": selected_keys,
+                "installed_user_watches": installed_users,
+                "installed_search_watches": installed_searches,
+            }
+
+        raise ProviderError(f"不支持的 seed_packs action: {action}")

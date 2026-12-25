@@ -1,7 +1,7 @@
 """Standard Model Context Protocol (MCP) JSON-RPC 2.0 server over stdio.
 
-Powered by 6 pluggable providers including the native pure-HTTP `x_graphql` (`xrev`) engine.
-Exposes 17 AI-native intelligence tools and 3 read-only resources over UTF-8 binary stdio.
+Powered by 6 pluggable providers including the native pure-HTTP `x_graphql` (`xrev`) engine with Guest-First quota saving.
+Exposes 31 AI-native intelligence tools and 4 read-only resources over UTF-8 binary stdio.
 """
 
 from __future__ import annotations
@@ -24,10 +24,25 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "x_status",
         "description": (
-            "检查 X-Intel 全部 6 大数据源（含 x_graphql 原生纯 HTTP GraphQL 引擎、X API v2、TwitterAPI.io、Apify、"
-            "Headless 浏览器会话、免 Key 公开水合）的健康状态、代理配置、本地 SQLite FTS5 知识库统计与最近采集记录。"
+            "检查 X-Intel 全部 6 大数据源健康状态、Twitter 登录态 Cookie 剩余有效天数、在线真实 OAuth2 鉴权探活（识别 401/403 失效告警）、"
+            "Set-Cookie 自动滚动延期保活状态、代理配置与本地 SQLite FTS5 知识库统计。"
         ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "verify_online": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "设为 true 时立即发起在线真实 Auth 探活并触发 x.com/home Set-Cookie 滚动续期落盘（未传时每 30 分钟也会自动静默探活续期一次）",
+                },
+                "renew_session": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "在线探活时是否同步请求会话握手以顺延 Cookie 过期时间并落盘",
+                },
+            },
+            "additionalProperties": False,
+        },
     },
     {
         "name": "x_search",
@@ -74,12 +89,73 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "x_lookup_user",
-        "description": "通过 @用户名、主页链接、或**纯数字 User Rest ID（如 4398626122）**精确查询/反查博主完整资料（免登录纯 HTTP 秒级直连）。",
+        "description": "通过 @用户名、主页链接、或**纯数字 User Rest ID（如 4398626122）**精确查询/反查博主完整资料（免登录纯 HTTP 秒级直连，可选透视真实付费订阅粉丝数）。",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "username_or_id": {"type": "string", "description": "@handle、主页 URL 或纯数字 user_id"},
+                "include_monetization": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "设为 true 时同步免登录查询该博主的真实付费订阅粉丝数（subscriber_count）与付费专属帖数",
+                },
                 "provider": {"type": "string", "enum": PROVIDER_ENUM, "default": "auto"},
+                "save": {"type": "boolean", "default": True},
+            },
+            "required": ["username_or_id"],
+        },
+    },
+    {
+        "name": "x_batch_users",
+        "description": "免登录一次性批量反查多达百个纯数字 User ID 对应的博主账号档案（绕过官方 UsersByRestIds 登录限制，零采集号额度消耗）。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "user_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "纯数字 X User Rest ID 数组（如 ['12', '44196397', '1605']）",
+                },
+                "hydrate_full": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "是否并发补全每个账号的完整粉丝数、简介与建号时间（默认快速返回用户名、昵称与头像）",
+                },
+                "save": {"type": "boolean", "default": True},
+            },
+            "required": ["user_ids"],
+        },
+    },
+    {
+        "name": "x_creator_monetization",
+        "description": "创作者真假变现力透视（免登录零额度消耗）：直接查出任意博主有多少『真掏钱付费订阅粉丝』（subscriber_count）、付费专属帖数量与每万粉付费转化率，一眼识别刷数据水号与真赚钱大佬。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "username_or_id": {"type": "string", "description": "@handle、主页 URL 或纯数字 user_id"},
+            },
+            "required": ["username_or_id"],
+        },
+    },
+    {
+        "name": "x_account_archeology",
+        "description": "账号考古与人生第一条推文挖掘机：精确到毫秒查出账号注册时间、定位该博主发的人生第一条推文（登录态时间窗极速狙击 + 免登录高光深翻双引擎），并自动鉴定清帖/买来改名的假老号。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "username_or_id": {"type": "string", "description": "@handle、主页 URL 或纯数字 user_id"},
+                "max_highlight_pages": {
+                    "type": "integer",
+                    "default": 35,
+                    "minimum": 1,
+                    "maximum": 120,
+                    "description": "免登录高光深翻最大页数（每页约 20 条，120 页可免登录回溯 2000+ 条高光帖）",
+                },
+                "use_auth_search": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "若已配置登录态，是否启用建号时间窗极速狙击（1~3 次请求精准锁定不在高光里的真正第一条推文）",
+                },
                 "save": {"type": "boolean", "default": True},
             },
             "required": ["username_or_id"],
@@ -88,8 +164,9 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "x_user_timeline",
         "description": (
-            "拉取指定博主（支持传 @username、主页 URL 或纯数字 user_id）的档案与最新推文。"
-            "支持分栏 tab：tweets（常规）、originals（纯原创主贴）、highlights（博主精选高光）、articles（X 长文专栏）、photos、videos。"
+            "拉取指定博主（支持传 @username、主页 URL 或纯数字 user_id）的档案与推文。"
+            "支持分栏 tab：tweets（常规）、originals（纯原创主贴）、highlights（博主精选高光，支持免登录零配额一口气深翻 1000+ 条历史爆款！）、"
+            "articles（X 长文专栏）、photos、videos。"
         ),
         "inputSchema": {
             "type": "object",
@@ -100,7 +177,7 @@ TOOLS: list[dict[str, Any]] = [
                     "enum": ["tweets", "originals", "highlights", "articles", "photos", "videos"],
                     "default": "tweets",
                 },
-                "limit": {"type": "integer", "default": 20, "minimum": 1, "maximum": 500},
+                "limit": {"type": "integer", "default": 20, "minimum": 1, "maximum": 1500},
                 "sort_by_likes": {"type": "boolean", "default": False, "description": "按历史最高点赞热度排序拉取代表作"},
                 "include_replies": {"type": "boolean", "default": False},
                 "provider": {"type": "string", "enum": PROVIDER_ENUM, "default": "auto"},
@@ -170,12 +247,26 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "x_community_tweets",
-        "description": "免登录抓取公开 X 社群（Community）最新帖子（传社群 URL 或纯数字 Community ID）。",
+        "description": (
+            "免登录零配额逛公开 X 垂直社群（Community）：支持查看社群人数/简介/群规（include_info=true），"
+            "并可切换 mode='ranked'（热门排行帖）、'media'（专门只捞带演示视频/动图/截图的一手新工具作品！）或 'latest'（最新帖）。"
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "community_id": {"type": "string", "description": "公开社群 URL 或纯数字 Community ID"},
-                "limit": {"type": "integer", "default": 20, "minimum": 1, "maximum": 100},
+                "community_id": {"type": "string", "description": "公开社群 URL 或纯数字 Community ID（如 Build in Public: 1493446837214187523）"},
+                "mode": {
+                    "type": "string",
+                    "enum": ["latest", "ranked", "media"],
+                    "default": "latest",
+                    "description": "latest（最新流）、ranked（社群高热排行流）、media（纯视频/动图/截图演示流）",
+                },
+                "include_info": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "是否同步返回社群名称、成员人数、主题及发帖版规（rules）",
+                },
+                "limit": {"type": "integer", "default": 20, "minimum": 1, "maximum": 200},
                 "save": {"type": "boolean", "default": True},
                 "tags": {"type": "array", "items": {"type": "string"}},
             },
@@ -399,6 +490,131 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "x_radar_scan",
+        "description": (
+            "五维反信息茧房 × 中国区/日本区双账号爆款选题狩猎雷达：同时执行①零预设全网英/日/中高赞盲扫（抓名单外未知黑马流量池）、"
+            "②Quote引用逆向溯源与高撬动比新池自动入库、③全球实时热榜与突发新模型代号挖掘、④硅谷核心主创+中日顶流括号暗桩彩蛋扫描"
+            "（如 Tibo 括号剧透 reset button / 免费额度 / GitHub 首发）、⑤中⇄英⇄日跨语种搬运时间差蓝海检测（输出中国号与日本号双语切入策略）。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "target_market": {
+                    "type": "string",
+                    "enum": ["both", "cn", "jp"],
+                    "default": "both",
+                    "description": "目标运营市场：both（中日双账号同时出策略）、cn（中国区简中）、jp（日本区日推）",
+                },
+                "mode": {
+                    "type": "string",
+                    "enum": ["fast", "deep"],
+                    "default": "fast",
+                    "description": "fast（轻量防429省配额巡检）或 deep（深度广谱拓荒）",
+                },
+                "layers": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": ["blind_sweep", "insider_micro", "quote_upstream", "trending", "community_demos"],
+                    },
+                    "description": "启用的探测层（默认 5 层全开，含零登录配额的海外社群 Demo 视频层 community_demos）",
+                },
+                "hours_window": {"type": "integer", "default": 24, "minimum": 3, "maximum": 168},
+                "min_likes_en": {"type": "integer", "default": 200},
+                "min_likes_jp": {"type": "integer", "default": 100},
+                "min_likes_cn": {"type": "integer", "default": 40},
+                "custom_keywords": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "可选：额外追加的突发关键词或新模型代号",
+                },
+                "check_arbitrage": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "自动检测 Top 源头信号在简中(zh)与日推(ja)的搬运饱和度，标出 JP_BLUE_OCEAN / CN_BLUE_OCEAN / DUAL_JACKPOT",
+                },
+                "auto_discover_pools": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "自动把盲扫和引用溯源发现的『名单外高撬动比黑马博主』沉淀进 discovered_pools 表",
+                },
+                "limit": {"type": "integer", "default": 20, "minimum": 1, "maximum": 60},
+            },
+        },
+    },
+    {
+        "name": "x_discover_pools",
+        "description": (
+            "反信息茧房·未知野生流量池拓荒器：查看已自动捕获的『关注名单外』高撬动比黑马博主（list）、"
+            "针对英/中/日市场发起纯陌生人高赞破圈探针（probe）、或将优质黑马一键转正加入长期 Watchlist（promote / dismiss）。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["list", "probe", "promote", "dismiss"],
+                    "default": "list",
+                },
+                "market": {
+                    "type": "string",
+                    "enum": ["all", "en", "cn", "jp"],
+                    "default": "all",
+                },
+                "status": {
+                    "type": "string",
+                    "enum": ["all", "new", "promoted", "dismissed"],
+                    "default": "all",
+                },
+                "query": {"type": "string", "description": "action='probe' 时的可选拓荒方向词"},
+                "username": {"type": "string", "description": "action='promote' 或 'dismiss' 时的目标 @username"},
+                "min_likes": {"type": "integer", "default": 120},
+                "limit": {"type": "integer", "default": 25, "minimum": 1, "maximum": 100},
+            },
+        },
+    },
+    {
+        "name": "x_arbitrage_check",
+        "description": (
+            "中⇄英⇄日跨语种信息差套利验真器：输入任意海外原帖 URL/ID 或热点话题词，实时对比其在简中（lang:zh）与日推（lang:ja）"
+            "的已有搬运帖数量与最高赞竞争态势，输出中国区/日本区 0~100 蓝海指数及双账号差异化 Quote 切入方案。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "tweet_url_or_id": {"type": "string", "description": "源头推文 URL 或纯数字 Tweet ID"},
+                "topic_query": {"type": "string", "description": "可选：自定义话题检索式（不传则自动从原帖提取核心实体与链接）"},
+                "hours_window": {"type": "integer", "default": 36, "minimum": 6, "maximum": 168},
+            },
+        },
+    },
+    {
+        "name": "x_seed_packs",
+        "description": (
+            "查看或一键挂载内置的四大核心情报源种子包：硅谷 AI 一手主创（global_ai_insiders）、中国区简中顶流对标（cn_ai_benchmarks）、"
+            "日本区日推 AI 顶流对标（jp_ai_benchmarks）、以及反信息茧房全网盲扫探针（blind_sweep_queries）。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "install"], "default": "list"},
+                "packs": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "global_ai_insiders",
+                            "cn_ai_benchmarks",
+                            "jp_ai_benchmarks",
+                            "blind_sweep_queries",
+                            "global_ai_communities",
+                        ],
+                    },
+                },
+            },
+        },
+    },
 ]
 
 RESOURCES: list[dict[str, Any]] = [
@@ -420,6 +636,12 @@ RESOURCES: list[dict[str, Any]] = [
         "description": "本地知识库最近入库的 25 条推文",
         "mimeType": "application/json",
     },
+    {
+        "uri": "xintel://discovered-pools",
+        "name": "Anti-Bubble Discovered Wild Pools",
+        "description": "反信息茧房引擎在固定名单外自动发现的高撬动比野生流量池与上游一手源",
+        "mimeType": "application/json",
+    },
 ]
 
 
@@ -430,7 +652,10 @@ class StdioMCPServer:
     async def _call_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         svc = self.service
         if name == "x_status":
-            return svc.status()
+            return await svc.status_async(
+                verify_online=bool(args.get("verify_online", False)),
+                renew_session=bool(args.get("renew_session", True)),
+            )
 
         if name == "x_search":
             spec = SearchSpec(
@@ -463,7 +688,26 @@ class StdioMCPServer:
         if name == "x_lookup_user":
             return await svc.lookup_user(
                 str(args["username_or_id"]),
+                include_monetization=bool(args.get("include_monetization", False)),
                 provider=str(args.get("provider") or "auto"),
+                save=bool(args.get("save", True)),
+            )
+
+        if name == "x_batch_users":
+            return await svc.batch_users(
+                list(args.get("user_ids") or []),
+                hydrate_full=bool(args.get("hydrate_full", False)),
+                save=bool(args.get("save", True)),
+            )
+
+        if name == "x_creator_monetization":
+            return await svc.creator_monetization(str(args["username_or_id"]))
+
+        if name == "x_account_archeology":
+            return await svc.account_archeology(
+                str(args["username_or_id"]),
+                max_highlight_pages=int(args.get("max_highlight_pages") or 35),
+                use_auth_search=bool(args.get("use_auth_search", True)),
                 save=bool(args.get("save", True)),
             )
 
@@ -518,6 +762,8 @@ class StdioMCPServer:
             return await svc.community_tweets(
                 str(args["community_id"]),
                 limit=int(args.get("limit") or 20),
+                mode=str(args.get("mode") or "latest"),
+                include_info=bool(args.get("include_info", True)),
                 save=bool(args.get("save", True)),
                 tags=list(args.get("tags") or []),
             )
@@ -640,6 +886,45 @@ class StdioMCPServer:
                 )
             return svc.configure(args)
 
+        if name == "x_radar_scan":
+            return await svc.radar_scan(
+                target_market=str(args.get("target_market") or "both"),
+                mode=str(args.get("mode") or "fast"),
+                layers=list(args["layers"]) if args.get("layers") else None,
+                hours_window=int(args.get("hours_window") or 24),
+                min_likes_en=int(args.get("min_likes_en") if args.get("min_likes_en") is not None else 200),
+                min_likes_jp=int(args.get("min_likes_jp") if args.get("min_likes_jp") is not None else 100),
+                min_likes_cn=int(args.get("min_likes_cn") if args.get("min_likes_cn") is not None else 40),
+                custom_keywords=list(args["custom_keywords"]) if args.get("custom_keywords") else None,
+                check_arbitrage=bool(args.get("check_arbitrage", True)),
+                auto_discover_pools=bool(args.get("auto_discover_pools", True)),
+                limit=int(args.get("limit") or 20),
+            )
+
+        if name == "x_discover_pools":
+            return await svc.discover_pools(
+                action=str(args.get("action") or "list"),
+                market=str(args.get("market") or "all"),
+                status=str(args.get("status") or "all"),
+                query=str(args.get("query") or ""),
+                username=str(args.get("username") or ""),
+                min_likes=int(args.get("min_likes") if args.get("min_likes") is not None else 120),
+                limit=int(args.get("limit") or 25),
+            )
+
+        if name == "x_arbitrage_check":
+            return await svc.arbitrage_check(
+                tweet_url_or_id=str(args.get("tweet_url_or_id") or ""),
+                topic_query=str(args.get("topic_query") or ""),
+                hours_window=int(args.get("hours_window") or 36),
+            )
+
+        if name == "x_seed_packs":
+            return svc.seed_packs(
+                action=str(args.get("action") or "list"),
+                packs=list(args["packs"]) if args.get("packs") else None,
+            )
+
         raise ValueError(f"未知 MCP 工具: {name}")
 
     def _read_resource(self, uri: str) -> dict[str, Any]:
@@ -649,6 +934,8 @@ class StdioMCPServer:
             payload = {"watches": self.service.list_watches()}
         elif uri == "xintel://recent-tweets":
             payload = self.service.kb_search(limit=25, sort="latest")
+        elif uri == "xintel://discovered-pools":
+            payload = {"pools": self.service.storage.list_discovered_pools(limit=40)}
         else:
             raise ValueError(f"未知资源 URI: {uri}")
         return {
