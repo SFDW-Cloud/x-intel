@@ -15,7 +15,12 @@ from fastapi.testclient import TestClient
 
 from x_intel.api_server import create_app
 from x_intel.client_installer import generate_client_snippet
-from x_intel.graphql_client import TxIdDaemon, XGraphQLClient
+from x_intel.graphql_client import (
+    TxIdDaemon,
+    XGraphQLClient,
+    extract_cursors,
+    parse_syndication_timeline_html,
+)
 from x_intel.models import SearchSpec, TweetMetrics, TweetRecord
 from x_intel.query_builder import (
     build_web_search_query,
@@ -87,6 +92,103 @@ def test_cookie_pool_failover_logic() -> None:
         picked = client._pick_account()
         assert picked and picked["auth_token"] == "tok_2"
     print("[PASS] cookie_pool_failover_logic")
+
+
+def test_guest_429_rotation_and_syndication_parser() -> None:
+    import httpx
+
+    # 1. Verify snake_case `cursor_type` extraction (used by guest `UserHighlightsTweets`)
+    cursors = extract_cursors(
+        {
+            "data": {
+                "instructions": [
+                    {
+                        "__typename": "TimelineAddEntries",
+                        "entries": [
+                            {"entryId": "cursor-top-1", "content": {"cursor_type": "Top", "value": "TOP_CUR"}},
+                            {"entryId": "cursor-bottom-1", "content": {"cursor_type": "Bottom", "value": "BOT_CUR"}},
+                        ],
+                    }
+                ]
+            }
+        }
+    )
+    assert cursors.get("Bottom") == "BOT_CUR" and cursors.get("Top") == "TOP_CUR"
+
+    # 2. Verify syndication `__NEXT_DATA__` HTML parser
+    sample_html = (
+        '<html><body><script id="__NEXT_DATA__" type="application/json">'
+        + json.dumps(
+            {
+                "props": {
+                    "pageProps": {
+                        "timeline": {
+                            "entries": [
+                                {
+                                    "type": "tweet",
+                                    "content": {
+                                        "tweet": {
+                                            "id_str": "20",
+                                            "created_at": "Tue Mar 21 20:50:14 +0000 2006",
+                                            "full_text": "just setting up my twttr",
+                                            "favorite_count": 295000,
+                                            "retweet_count": 115000,
+                                            "reply_count": 18000,
+                                            "quote_count": 9000,
+                                            "lang": "en",
+                                            "user": {
+                                                "id_str": "12",
+                                                "screen_name": "jack",
+                                                "name": "jack",
+                                                "followers_count": 6500000,
+                                                "is_blue_verified": True,
+                                            },
+                                        }
+                                    },
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        )
+        + "</script></body></html>"
+    )
+    parsed_synd = parse_syndication_timeline_html(sample_html)
+    assert len(parsed_synd) == 1
+    assert parsed_synd[0]["tweet_id"] == "20"
+    assert parsed_synd[0]["author_username"] == "jack"
+    assert parsed_synd[0]["metrics"]["likes"] == 295000
+
+    # 3. Verify zero-sleep guest_token rotation when a guest GraphQL call hits HTTP 429
+    calls: list[tuple[str, str]] = []
+    token_seq = iter(["gt_initial", "gt_rotated"])
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        if "guest/activate.json" in str(request.url):
+            return httpx.Response(200, json={"guest_token": next(token_seq)})
+        gt = request.headers.get("x-guest-token", "")
+        calls.append((str(request.url.path), gt))
+        if gt == "gt_initial":
+            return httpx.Response(429, text="Rate limit exceeded")
+        return httpx.Response(200, json={"data": {"ok_with": gt}})
+
+    async def _run_mock() -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            c = XGraphQLClient(proxy="none", cache_dir=Path(tmp))
+            c._http = httpx.AsyncClient(transport=httpx.MockTransport(_handler))
+            try:
+                t0 = time.perf_counter()
+                res = await c.call("TweetResultByRestId", {"restId": "20", "withFocalTweet": True})
+                elapsed = time.perf_counter() - t0
+                assert res["data"]["ok_with"] == "gt_rotated"
+                assert len(calls) == 2 and calls[0][1] == "gt_initial" and calls[1][1] == "gt_rotated"
+                assert elapsed < 0.8  # Zero backoff sleep on guest 429 rotation
+            finally:
+                await c.close()
+
+    asyncio.run(_run_mock())
+    print("[PASS] guest_429_rotation_and_syndication_parser")
 
 
 def test_fastapi_and_streamable_http_mcp() -> None:
@@ -176,6 +278,7 @@ if __name__ == "__main__":
     test_query_builder_and_client_installer()
     test_storage_fts5_and_cjk()
     test_cookie_pool_failover_logic()
+    test_guest_429_rotation_and_syndication_parser()
     test_fastapi_and_streamable_http_mcp()
     test_mcp_stdio_24_tools_e2e()
     asyncio.run(test_bundled_txid_and_live_graphql())
