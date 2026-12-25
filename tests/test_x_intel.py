@@ -19,7 +19,9 @@ from x_intel.graphql_client import (
     TxIdDaemon,
     XGraphQLClient,
     extract_cursors,
+    parse_set_cookie_header,
     parse_syndication_timeline_html,
+    snowflake_to_ms,
 )
 from x_intel.models import SearchSpec, TweetMetrics, TweetRecord
 from x_intel.query_builder import (
@@ -28,6 +30,15 @@ from x_intel.query_builder import (
     parse_list_id,
     parse_tweet_ref,
     parse_username,
+)
+from x_intel.radar import (
+    SEED_PACKS,
+    analyze_tweet_signals,
+    build_arbitrage_probe_query,
+    build_dual_market_pitches,
+    get_all_known_seed_handles,
+    is_relevant_ai_tech_post,
+    resolve_upstream_original_target,
 )
 from x_intel.service import IntelService
 from x_intel.storage import IntelStorage
@@ -210,8 +221,8 @@ def test_fastapi_and_streamable_http_mcp() -> None:
             assert notif_r.status_code == 202
 
             tools_r = client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-            assert len(tools_r.json()["result"]["tools"]) == 24
-            print("[PASS] fastapi_and_streamable_http_mcp (24 tools over HTTP /mcp)")
+            assert len(tools_r.json()["result"]["tools"]) == 31
+            print("[PASS] fastapi_and_streamable_http_mcp (31 tools over HTTP /mcp)")
 
 
 async def test_bundled_txid_and_live_graphql() -> None:
@@ -236,9 +247,30 @@ async def test_bundled_txid_and_live_graphql() -> None:
 
         tr = await svc.trending(limit=4)
         assert tr["provider_used"] == "x_graphql" and tr["count"] >= 2
+
+        # v1.3.0 live verification: batch users, creator paid subscribers, community demo media, deep highlights, archeology
+        bu = await svc.batch_users(["12", "44196397", "1605"])
+        handles_found = {u["username"].lower() for u in bu["users"]}
+        assert {"jack", "elonmusk", "sama"}.issubset(handles_found)
+
+        mo = await svc.creator_monetization("elonmusk")
+        assert mo["subscriber_count"] > 1000 and mo["monetization_tier"] == "TOP_MONETIZER"
+
+        cm = await svc.community_tweets("1493446837214187523", mode="media", limit=8)
+        assert cm["count"] >= 5 and cm["community_info"] and cm["community_info"]["name"]
+
+        hl = await svc.user_timeline("elonmusk", tab="highlights", limit=35, sort_by_likes=True)
+        assert hl["count"] >= 25  # Proves multi-page Bottom cursor is intact (previously capped at 4!)
+        assert hl["tweets"][0]["metrics"]["likes"] >= hl["tweets"][-1]["metrics"]["likes"]
+
+        arch = await svc.account_archeology("jack", max_highlight_pages=5, use_auth_search=False)
+        assert arch["earliest_tweet"]["tweet_id"] == "20"
+        assert arch["exact_first_tweet_verified"] is True
+
         print(
-            f"[PASS] live bundled x_graphql: @OpenAI={lu['profile']['followers_count']} followers, "
-            f"@zhanx888={ut['count']} posts, trending={tr['count']} posts"
+            f"[PASS] live bundled x_graphql v1.3.0: @OpenAI={lu['profile']['followers_count']} followers, "
+            f"@elonmusk paid_subs={mo['subscriber_count']} & highlights={hl['count']}, "
+            f"community_media={cm['count']} ({cm['community_info']['name']}), @jack first_tweet=#{arch['earliest_tweet']['tweet_id']}"
         )
 
 
@@ -267,11 +299,260 @@ def test_mcp_stdio_24_tools_e2e() -> None:
         try:
             assert rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})["result"]["serverInfo"]["name"] == "x-intel"
             tools = rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
-            assert len(tools) == 24
-            print(f"[PASS] mcp_stdio_24_tools_e2e: {len(tools)} tools verified over stdio")
+            tool_names = {t["name"] for t in tools}
+            assert len(tools) == 31
+            assert {
+                "x_radar_scan",
+                "x_discover_pools",
+                "x_arbitrage_check",
+                "x_seed_packs",
+                "x_batch_users",
+                "x_creator_monetization",
+                "x_account_archeology",
+            }.issubset(tool_names)
+            print(f"[PASS] mcp_stdio_31_tools_e2e: {len(tools)} tools verified over stdio")
         finally:
             proc.terminate()
             proc.wait(timeout=5)
+
+
+def test_anti_bubble_radar_easter_eggs_and_dual_market_pools() -> None:
+    known = set(get_all_known_seed_handles().keys())
+    assert "thsottiaux" in known and "masahirochaen" in known and "mylesbaim" in known
+    assert len(SEED_PACKS["jp_ai_benchmarks"]["accounts"]) >= 6
+
+    # 1. Tibo's real parenthetical easter-egg post must trigger easter_egg_parenthetical
+    tibo_post = TweetRecord(
+        tweet_id="2135894450614550969",
+        url="https://x.com/thsottiaux/status/2135894450614550969",
+        text="Sound on. You can now generate sound for all your animation work, game dev, podcasts, videos, ... or just for fun (generating one for my reset button right now). Things were weirdly silent before.",
+        author_username="thsottiaux",
+        author_followers=1249164,
+        lang="en",
+        metrics=TweetMetrics(likes=13483, retweets=645, replies=3946, quotes=483, bookmarks=3119, views=2626850),
+    )
+    sig_tibo = analyze_tweet_signals(tibo_post, known_handles=known)
+    assert "easter_egg_parenthetical" in sig_tibo["signal_tags"]
+    assert any("reset button" in e for e in sig_tibo["easter_eggs"])
+    pitches = build_dual_market_pitches(
+        tibo_post,
+        sig_tibo,
+        {"opportunity_tag": "JP_BLUE_OCEAN"},
+    )
+    assert "Quote" in pitches["pitch_cn"] and "引用RP" in pitches["pitch_jp"]
+
+    # 2. Unknown wild Japanese small creator exploding 75x over follower count -> breaks filter bubble & persists
+    wild_jp = TweetRecord(
+        tweet_id="9990001",
+        url="https://x.com/unknown_jp_indie/status/9990001",
+        text="Claude Code と MCP を使った個人開発の神プロンプトを公開しました！「このままコピペしてローカル環境を構築して」で一発完了します。",
+        author_username="unknown_jp_indie",
+        author_name="IndieJP",
+        author_followers=600,
+        lang="ja",
+        metrics=TweetMetrics(likes=520, retweets=88, replies=24, bookmarks=410, views=45000),
+    )
+    sig_wild = analyze_tweet_signals(wild_jp, known_handles=known)
+    assert sig_wild["is_outside_watchlist"] is True
+    assert sig_wild["market"] == "jp"
+    assert sig_wild["outlier_ratio"] == 75.0
+    assert "wild_breakout_pool" in sig_wild["signal_tags"]
+    assert "prompt_or_bookmark_magnet" in sig_wild["signal_tags"]
+
+    # 3. Audit regressions: reject off-topic lifestyle complaints & crypto memecoin spam; split perk vs model leak
+    off_topic_jp = TweetRecord(
+        tweet_id="9990002",
+        text="口コミ消されてるの？一番高いコースを無料で提供するからもう一回チャンスくれって美容院から電話きた",
+        author_username="random_salon_user",
+        lang="ja",
+    )
+    crypto_spam = TweetRecord(
+        tweet_id="9990003",
+        text="Huge AI memecoin $SOL airdrop! Follow & RT to win 5000 tokens on pump.fun",
+        author_username="crypto_shill",
+        lang="en",
+    )
+    assert is_relevant_ai_tech_post(off_topic_jp) is False
+    assert is_relevant_ai_tech_post(crypto_spam) is False
+
+    leak_post = TweetRecord(
+        tweet_id="2136191233961685476",
+        url="https://x.com/dummerspast39/status/2136191233961685476",
+        text="Rumors I've been hearing: GPT-6.3 Sol and Gemini 4 Neon 2 are dropping around Opus 5.6.",
+        author_username="dummerspast39",
+        lang="en",
+        metrics=TweetMetrics(likes=1200, views=80000),
+    )
+    sig_leak = analyze_tweet_signals(leak_post, known_handles=known)
+    assert "model_release_or_leak" in sig_leak["signal_tags"]
+    assert "perk_quota_reset" not in sig_leak["signal_tags"]
+    leak_pitches = build_dual_market_pitches(leak_post, sig_leak, {"opportunity_tag": "JP_BLUE_OCEAN"})
+    assert "额度刷出来" not in leak_pitches["pitch_cn"]
+    assert "最新情報まとめ" in leak_pitches["pitch_jp"]
+    probe_q = build_arbitrage_probe_query(leak_post, sig_leak)
+    assert "url:2136191233961685476" in probe_q and "GPT-6.3 Sol" in probe_q
+
+    # 4. Upstream original URL tracing (must point to first-hand original rather than middleman)
+    relay_post = TweetRecord(
+        tweet_id="888001",
+        url="https://x.com/middleman_cn/status/888001",
+        text="大家快看 Tibo 发的这条神帖 https://x.com/thsottiaux/status/2135894450614550969",
+        author_username="middleman_cn",
+        lang="zh",
+    )
+    up = resolve_upstream_original_target(relay_post)
+    assert up["is_secondhand_relay"] is True
+    assert up["upstream_original_url"] == "https://x.com/thsottiaux/status/2135894450614550969"
+
+    # 5. Set-Cookie parser & 403 CSRF rotation self-heal + cross-event-loop safety
+    sc = parse_set_cookie_header(
+        "ct0=new_rotated_csrf_token_123; Max-Age=31536000; Expires=Sat, 25 Dec 2027 08:00:00 GMT; Path=/; Domain=.x.com; Secure",
+        now_ts=1798185000.0,
+    )
+    assert sc and sc["name"] == "ct0" and sc["value"] == "new_rotated_csrf_token_123"
+    assert sc["expires"] == 1798185000.0 + 31536000
+
+    import httpx
+
+    persisted_batches: list[list[dict]] = []
+    attempt_counter = {"n": 0}
+
+    def _csrf_heal_handler(request: httpx.Request) -> httpx.Response:
+        attempt_counter["n"] += 1
+        if attempt_counter["n"] == 1:
+            # Simulate X code 353 CSRF mismatch returning fresh ct0 in Set-Cookie
+            return httpx.Response(
+                403,
+                headers=[("set-cookie", "ct0=healed_ct0_999; Max-Age=31536000; Domain=.x.com; Path=/; Secure")],
+                text='{"errors":[{"code":353,"message":"This request requires a matching csrf cookie and header."}]}',
+            )
+        assert request.headers.get("x-csrf-token") == "healed_ct0_999"
+        assert "ct0=healed_ct0_999" in request.headers.get("cookie", "")
+        return httpx.Response(200, json={"data": {"healed": True}})
+
+    with tempfile.TemporaryDirectory() as tmp:
+        c = XGraphQLClient(
+            cookie_pool=[{"label": "p1", "auth_token": "tok_live", "ct0": "stale_ct0"}],
+            on_cookie_refresh=lambda _acc, upds: persisted_batches.append(upds),
+            proxy="none",
+            cache_dir=Path(tmp),
+        )
+        # First asyncio.run loop
+        async def _call1() -> dict:
+            c._http = httpx.AsyncClient(transport=httpx.MockTransport(_csrf_heal_handler))
+            c._http_loop = asyncio.get_running_loop()
+            return await c.call("BookmarkTimeline", {"count": 1, "cursor": None}, require_auth=True)
+
+        r1 = asyncio.run(_call1())
+        assert r1["data"]["healed"] is True and attempt_counter["n"] == 2
+        assert len(persisted_batches) >= 1 and persisted_batches[0][0]["value"] == "healed_ct0_999"
+
+        # Second separate asyncio.run loop on same client must NOT raise `Event loop is closed`
+        async def _call2() -> bool:
+            cl = c._client()
+            return not cl.is_closed
+
+        assert asyncio.run(_call2()) is True
+
+    with tempfile.TemporaryDirectory() as tmp:
+        svc = IntelService(data_dir=tmp)
+        svc.storage.upsert_discovered_pool(
+            username=wild_jp.author_username,
+            display_name=wild_jp.author_name,
+            followers_count=wild_jp.author_followers,
+            market=sig_wild["market"],
+            discovery_reason="粉丝撬动比 75x",
+            sample_tweet_id=wild_jp.tweet_id,
+            sample_tweet_url=wild_jp.url,
+            sample_text=wild_jp.text,
+            sample_likes=520,
+            sample_views=45000,
+            outlier_ratio=sig_wild["outlier_ratio"],
+        )
+        listed = asyncio.run(svc.discover_pools(action="list", market="jp"))
+        assert listed["count"] == 1 and listed["pools"][0]["username"] == "unknown_jp_indie"
+
+        promoted = asyncio.run(svc.discover_pools(action="promote", username="unknown_jp_indie", market="jp"))
+        assert promoted["pool"]["status"] == "promoted"
+        assert any(w["value"].lower() == "unknown_jp_indie" for w in svc.list_watches())
+
+        seed_inst = svc.seed_packs(action="install", packs=["jp_ai_benchmarks", "blind_sweep_queries"])
+        assert seed_inst["installed_user_watches"] >= 6 and seed_inst["installed_search_watches"] >= 4
+    print("[PASS] anti_bubble_radar_easter_eggs_and_dual_market_pools")
+
+
+def test_v130_guest_quota_saver_highlights_fix_and_422_healer() -> None:
+    import httpx
+
+    # 1. Snowflake millisecond timestamp decoder
+    sf_ms = snowflake_to_ms("2136369492770861073")
+    assert sf_ms is not None and sf_ms > 1_700_000_000_000
+    assert snowflake_to_ms("20") is None  # Pre-Snowflake ID (< 2^22)
+
+    # 2. Guest-First quota saver + seamless fallback to Auth on 404 + Highlights sortByMostLiked guard + 422 healer
+    seen_requests: list[tuple[str, bool, str]] = []
+
+    def _mock_handler(request: httpx.Request) -> httpx.Response:
+        url_str = str(request.url)
+        if "guest/activate.json" in url_str:
+            return httpx.Response(200, json={"guest_token": "gt_saver_1"})
+        has_cookie = "auth_token=" in request.headers.get("cookie", "")
+        seen_requests.append((request.url.path, has_cookie, url_str))
+
+        if "/UserHighlightsTweets" in request.url.path:
+            # Verify sortByMostLiked is NEVER sent to UserHighlightsTweets
+            assert "sortByMostLiked" not in urllib.parse.unquote(url_str)
+            return httpx.Response(200, json={"data": {}})
+
+        if "/TweetDetail" in request.url.path:
+            # Simulate protected tweet returning 404 in guest mode -> must seamlessly fallback to Auth cookie!
+            if not has_cookie:
+                return httpx.Response(404, text="Not found in guest")
+            return httpx.Response(200, json={"data": {"authed_fallback": True}})
+
+        if "/articleReaderModeByTweetIdQuery" in request.url.path:
+            if "restId" not in urllib.parse.unquote(url_str):
+                return httpx.Response(
+                    422,
+                    json={"errors": [{"message": 'Variable "$restId" of required type "ID!" was not provided.', "path": ["variables", "restId"]}]},
+                )
+            return httpx.Response(200, json={"data": {"healed_422": True}})
+
+        return httpx.Response(200, json={"data": {"guest_ok": not has_cookie}})
+
+    import urllib.parse
+
+    async def _run() -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            c = XGraphQLClient(
+                cookie_pool=[{"label": "acc1", "auth_token": "tok_a", "ct0": "ct0_a"}],
+                proxy="none",
+                txid_mode="off",
+                cache_dir=Path(tmp),
+            )
+            c._http = httpx.AsyncClient(transport=httpx.MockTransport(_mock_handler))
+            c._http_loop = asyncio.get_running_loop()
+            try:
+                # Guest-preferred op must use guest_token instead of burning auth cookie!
+                r_guest = await c.call("UserByScreenName", {"screenName": "jack", "withIdentity": True})
+                assert r_guest["data"]["guest_ok"] is True
+                assert c.traffic_stats["auth_quota_saved_calls"] >= 1
+
+                # Highlights with sort_by_most_liked=True must NOT send sortByMostLiked to server
+                await c.get_user_timeline("jack", tab="highlights", limit=30, sort_by_most_liked=True)
+
+                # Protected TweetDetail must seamlessly fall back from auto-guest 404 to authenticated cookie
+                r_fb = await c.call("TweetDetail", {"focalTweetId": "123"})
+                assert r_fb["data"]["authed_fallback"] is True
+
+                # 422 missing-variable auto-healer
+                r_422 = await c.call("articleReaderModeByTweetIdQuery", {}, auto_heal_422=True)
+                assert r_422["data"]["healed_422"] is True
+            finally:
+                await c.close()
+
+    asyncio.run(_run())
+    print("[PASS] v130_guest_quota_saver_highlights_fix_and_422_healer")
 
 
 if __name__ == "__main__":
@@ -279,6 +560,8 @@ if __name__ == "__main__":
     test_storage_fts5_and_cjk()
     test_cookie_pool_failover_logic()
     test_guest_429_rotation_and_syndication_parser()
+    test_v130_guest_quota_saver_highlights_fix_and_422_healer()
+    test_anti_bubble_radar_easter_eggs_and_dual_market_pools()
     test_fastapi_and_streamable_http_mcp()
     test_mcp_stdio_24_tools_e2e()
     asyncio.run(test_bundled_txid_and_live_graphql())
