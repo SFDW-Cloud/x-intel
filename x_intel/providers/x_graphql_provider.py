@@ -12,12 +12,16 @@ Zero browser rendering overhead for reading data:
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
+import time
 from typing import Any, Literal, Optional
+import urllib.parse
 
-from ..config import AppConfig
-from ..graphql_client import ASSETS_DIR as BUNDLED_XREV_ASSETS, XGraphQLClient
+from ..config import AppConfig, save_config_updates
+from ..graphql_client import ASSETS_DIR as BUNDLED_XREV_ASSETS, TRACKED_SESSION_COOKIES, XGraphQLClient
 from ..models import (
     AuthorProfile,
     MediaItem,
@@ -51,20 +55,43 @@ class XGraphQLProvider(BaseProvider):
         self._client: Optional[XGraphQLClient] = None
         self._client_sig: Optional[str] = None
 
-    def _resolve_account_pool(self) -> list[dict[str, str]]:
-        pool: list[dict[str, str]] = []
+    def _resolve_account_pool(self) -> list[dict[str, Any]]:
+        pool: list[dict[str, Any]] = []
         seen: set[str] = set()
+
+        cfile = self.config.resolved_browser_profile_dir() / "x_cookies.json"
+        file_extra: dict[str, str] = {}
+        file_auth, file_ct0 = "", ""
+        if cfile.is_file():
+            try:
+                items = json.loads(cfile.read_text(encoding="utf-8"))
+                if isinstance(items, list):
+                    for c in items:
+                        if isinstance(c, dict) and c.get("name") and c.get("value"):
+                            cname = str(c["name"])
+                            cval = str(c["value"])
+                            if cname == "auth_token" and not file_auth:
+                                file_auth = cval
+                            elif cname == "ct0" and not file_ct0:
+                                file_ct0 = cval
+                            elif cname in TRACKED_SESSION_COOKIES:
+                                file_extra[cname] = cval
+            except Exception:
+                pass
 
         for item in self.config.cookie_pool or []:
             if isinstance(item, dict):
                 tok = str(item.get("auth_token") or "").strip()
                 if tok and tok not in seen:
                     seen.add(tok)
+                    extra = dict(file_extra) if tok == file_auth else {}
                     pool.append(
                         {
                             "label": str(item.get("label") or f"pool_{len(pool)+1}"),
                             "auth_token": tok,
-                            "ct0": str(item.get("ct0") or "").strip(),
+                            "ct0": str(item.get("ct0") or (file_ct0 if tok == file_auth else "")).strip(),
+                            "extra_cookies": extra,
+                            "source": "cookie_pool",
                         }
                     )
 
@@ -72,26 +99,236 @@ class XGraphQLProvider(BaseProvider):
         ct0_tok = self.config.x_ct0.strip()
         if auth_tok and auth_tok not in seen:
             seen.add(auth_tok)
-            pool.append({"label": "primary", "auth_token": auth_tok, "ct0": ct0_tok})
+            extra = dict(file_extra) if auth_tok == file_auth else {}
+            pool.append(
+                {
+                    "label": "primary",
+                    "auth_token": auth_tok,
+                    "ct0": ct0_tok or (file_ct0 if auth_tok == file_auth else ""),
+                    "extra_cookies": extra,
+                    "source": "config_primary",
+                }
+            )
 
+        if file_auth and file_auth not in seen:
+            seen.add(file_auth)
+            pool.append(
+                {
+                    "label": "browser_saved",
+                    "auth_token": file_auth,
+                    "ct0": file_ct0,
+                    "extra_cookies": dict(file_extra),
+                    "source": "x_cookies.json",
+                }
+            )
+        return pool
+
+    def _persist_refreshed_cookies(self, acc: dict[str, Any], updates: list[dict[str, Any]]) -> None:
+        """Atomically persist rotated `ct0`/`twid`/`att` & rolling `Expires` back to `x_cookies.json` and `config.json`."""
+        if not updates:
+            return
+        profile_dir = self.config.resolved_browser_profile_dir()
+        profile_dir.mkdir(parents=True, exist_ok=True)
+        cfile = profile_dir / "x_cookies.json"
+
+        existing: list[dict[str, Any]] = []
+        if cfile.is_file():
+            try:
+                raw = json.loads(cfile.read_text(encoding="utf-8"))
+                if isinstance(raw, list):
+                    existing = [c for c in raw if isinstance(c, dict) and c.get("name")]
+            except Exception:
+                existing = []
+
+        file_auth = next((str(c.get("value") or "") for c in existing if c.get("name") == "auth_token"), "")
+        is_same_file_account = (not file_auth) or (file_auth == acc.get("auth_token"))
+
+        if is_same_file_account:
+            by_name: dict[str, dict[str, Any]] = {str(c["name"]): dict(c) for c in existing}
+            now_plus_year = round(time.time() + 365 * 86400, 3)
+            if acc.get("auth_token") and "auth_token" not in by_name:
+                by_name["auth_token"] = {
+                    "name": "auth_token",
+                    "value": str(acc["auth_token"]),
+                    "domain": ".x.com",
+                    "path": "/",
+                    "expires": now_plus_year,
+                    "httpOnly": True,
+                    "secure": True,
+                    "sameSite": "Lax",
+                }
+            for upd in updates:
+                nm = str(upd["name"])
+                prev = by_name.get(nm, {})
+                merged = {
+                    "name": nm,
+                    "value": str(upd["value"]),
+                    "domain": str(upd.get("domain") or prev.get("domain") or ".x.com"),
+                    "path": str(upd.get("path") or prev.get("path") or "/"),
+                    "expires": float(upd["expires"]) if upd.get("expires") else float(prev.get("expires") or now_plus_year),
+                    "httpOnly": bool(upd.get("httpOnly", prev.get("httpOnly", False))),
+                    "secure": bool(upd.get("secure", prev.get("secure", True))),
+                    "sameSite": str(upd.get("sameSite") or prev.get("sameSite") or "Lax"),
+                }
+                by_name[nm] = merged
+
+            tmp_file = profile_dir / f"x_cookies.{os.getpid()}.tmp"
+            tmp_file.write_text(json.dumps(list(by_name.values()), ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(str(tmp_file), str(cfile))
+
+        # Also keep config.json `x_ct0` or `cookie_pool` in sync if this account lives there
+        new_ct0 = next((str(u["value"]) for u in updates if u.get("name") == "ct0" and u.get("value")), "")
+        if new_ct0:
+            cfg_patch: dict[str, Any] = {}
+            if self.config.x_auth_token.strip() == acc.get("auth_token") and self.config.x_ct0.strip() != new_ct0:
+                cfg_patch["x_ct0"] = new_ct0
+            if self.config.cookie_pool:
+                pool_changed = False
+                new_pool = []
+                for item in self.config.cookie_pool:
+                    it = dict(item)
+                    if it.get("auth_token") == acc.get("auth_token") and it.get("ct0") != new_ct0:
+                        it["ct0"] = new_ct0
+                        pool_changed = True
+                    new_pool.append(it)
+                if pool_changed:
+                    cfg_patch["cookie_pool"] = new_pool
+            if cfg_patch:
+                try:
+                    self.config = save_config_updates(cfg_patch, data_dir=self.config.data_dir)
+                except Exception:
+                    pass
+
+    def _auth_state_cache_file(self) -> Path:
+        d = self.config.resolved_data_dir() / "xrev_cache"
+        d.mkdir(parents=True, exist_ok=True)
+        return d / "auth_health_state.json"
+
+    def inspect_cookie_lifetimes(self) -> dict[str, Any]:
+        """Inspect local saved cookie lifetimes, remaining days, and last verified online status (zero network calls)."""
+        now = time.time()
+        pool = self._resolve_account_pool()
         cfile = self.config.resolved_browser_profile_dir() / "x_cookies.json"
+        cookie_details: list[dict[str, Any]] = []
+        min_core_days_left: Optional[float] = None
+        decoded_twid_uid = ""
+
         if cfile.is_file():
             try:
                 items = json.loads(cfile.read_text(encoding="utf-8"))
-                file_auth, file_ct0 = "", ""
                 if isinstance(items, list):
                     for c in items:
-                        if isinstance(c, dict):
-                            if c.get("name") == "auth_token" and c.get("value") and not file_auth:
-                                file_auth = str(c["value"])
-                            elif c.get("name") == "ct0" and c.get("value") and not file_ct0:
-                                file_ct0 = str(c["value"])
-                if file_auth and file_auth not in seen:
-                    seen.add(file_auth)
-                    pool.append({"label": "browser_saved", "auth_token": file_auth, "ct0": file_ct0})
+                        if not isinstance(c, dict):
+                            continue
+                        nm = str(c.get("name") or "")
+                        if nm not in {"auth_token", "ct0", "twid", "kdt", "att"}:
+                            continue
+                        val = str(c.get("value") or "")
+                        if nm == "twid" and val:
+                            unq = urllib.parse.unquote(val)
+                            decoded_twid_uid = unq.lstrip("u=").strip() if unq.startswith("u=") else unq
+                        exp = c.get("expires")
+                        days_left: Optional[float] = None
+                        exp_iso = "session"
+                        if exp is not None and float(exp) > 0:
+                            days_left = round((float(exp) - now) / 86400.0, 1)
+                            exp_iso = (
+                                datetime.fromtimestamp(float(exp), tz=timezone.utc)
+                                .replace(microsecond=0)
+                                .isoformat()
+                                .replace("+00:00", "Z")
+                            )
+                            if nm in {"auth_token", "ct0"}:
+                                min_core_days_left = (
+                                    days_left if min_core_days_left is None else min(min_core_days_left, days_left)
+                                )
+                        cookie_details.append(
+                            {
+                                "name": nm,
+                                "present": bool(val),
+                                "length": len(val),
+                                "expires_at": exp_iso,
+                                "days_remaining": days_left,
+                            }
+                        )
             except Exception:
                 pass
-        return pool
+
+        if not pool:
+            lifecycle = "UNAUTHENTICATED_GUEST"
+        elif min_core_days_left is not None and min_core_days_left <= 0:
+            lifecycle = "EXPIRED_ON_DISK"
+        elif min_core_days_left is not None and min_core_days_left < 14:
+            lifecycle = "EXPIRING_SOON_RENEW_RECOMMENDED"
+        else:
+            lifecycle = "HEALTHY_LONG_LIVED"
+
+        cached_online: Optional[dict[str, Any]] = None
+        state_file = self._auth_state_cache_file()
+        if state_file.is_file():
+            try:
+                cached_online = json.loads(state_file.read_text(encoding="utf-8"))
+            except Exception:
+                cached_online = None
+
+        return {
+            "authenticated": len(pool) > 0,
+            "pool_size": len(pool),
+            "lifecycle_status": lifecycle,
+            "min_core_cookie_days_remaining": min_core_days_left,
+            "bound_user_id": decoded_twid_uid,
+            "auto_renewal_enabled": True,
+            "auto_renewal_mechanism": "Set-Cookie realtime capture (ct0/twid/att/kdt) + 403 CSRF auto-heal + x.com/home rolling keepalive",
+            "guest_first_quota_saver": True,
+            "traffic_stats": dict(self._client.traffic_stats) if self._client is not None else None,
+            "cookies": cookie_details,
+            "last_online_verification": cached_online,
+        }
+
+    async def verify_and_renew_sessions(self, *, renew_home: bool = True) -> dict[str, Any]:
+        """Perform live online OAuth2Session validation & trigger server-side rolling cookie expiry extension."""
+        pool = self._resolve_account_pool()
+        if not pool:
+            return {
+                "ok": False,
+                "authenticated": False,
+                "verdict": "NO_AUTH_COOKIES_CONFIGURED",
+                "accounts": [],
+                "lifetimes": self.inspect_cookie_lifetimes(),
+            }
+
+        client = self._get_client()
+        results: list[dict[str, Any]] = []
+        for acc in client._accounts:
+            res = await client.probe_and_renew_account(acc, renew_home=renew_home)
+            results.append(res)
+
+        all_valid = all(r["online_valid"] for r in results)
+        any_valid = any(r["online_valid"] for r in results)
+        checked_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        summary = {
+            "checked_at": checked_at,
+            "checked_timestamp": time.time(),
+            "all_valid": all_valid,
+            "any_valid": any_valid,
+            "accounts": results,
+        }
+        try:
+            self._auth_state_cache_file().write_text(
+                json.dumps(summary, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+
+        return {
+            "ok": any_valid,
+            "authenticated": any_valid,
+            "all_accounts_valid": all_valid,
+            "checked_at": checked_at,
+            "accounts": results,
+            "lifetimes": self.inspect_cookie_lifetimes(),
+        }
 
     def _resolved_assets_dir(self) -> Path:
         if self.config.xrev_dir.strip():
@@ -113,6 +350,7 @@ class XGraphQLProvider(BaseProvider):
         if self._client is None or self._client_sig != sig:
             self._client = XGraphQLClient(
                 cookie_pool=pool,
+                on_cookie_refresh=self._persist_refreshed_cookies,
                 proxy=proxy,
                 txid_mode="on_demand",
                 timeout=self.config.request_timeout_seconds,
@@ -391,13 +629,67 @@ class XGraphQLProvider(BaseProvider):
             raise self._wrap_exc(exc) from exc
         return [self._to_tweet(it) for it in items][:limit]
 
-    async def get_community_tweets(self, community_id: str, *, limit: int = 20) -> list[TweetRecord]:
+    async def get_community_info(self, community_id: str) -> Optional[dict[str, Any]]:
         client = self._get_client()
         try:
-            items = await client.get_community_tweets(community_id, limit=limit)
+            return await client.get_community_info(community_id)
+        except Exception as exc:
+            raise self._wrap_exc(exc) from exc
+
+    async def get_community_tweets(
+        self,
+        community_id: str,
+        *,
+        limit: int = 20,
+        mode: Literal["latest", "ranked", "media"] = "latest",
+    ) -> list[TweetRecord]:
+        client = self._get_client()
+        try:
+            items = await client.get_community_tweets(community_id, limit=limit, mode=mode)
         except Exception as exc:
             raise self._wrap_exc(exc) from exc
         return [self._to_tweet(it) for it in items][:limit]
+
+    async def get_batch_users(self, user_ids: list[str], *, hydrate_full: bool = False) -> list[AuthorProfile]:
+        client = self._get_client()
+        try:
+            users = await client.get_users_by_rest_ids(user_ids, hydrate_full=hydrate_full)
+        except Exception as exc:
+            raise self._wrap_exc(exc) from exc
+        return [p for u in users if (p := self._to_author(u)) is not None]
+
+    async def get_creator_monetization(self, username_or_id: str) -> dict[str, Any]:
+        client = self._get_client()
+        try:
+            return await client.get_creator_monetization(username_or_id)
+        except Exception as exc:
+            raise self._wrap_exc(exc) from exc
+
+    async def get_account_archeology(
+        self,
+        username_or_id: str,
+        *,
+        max_highlight_pages: int = 35,
+        use_auth_search: bool = True,
+    ) -> dict[str, Any]:
+        client = self._get_client()
+        try:
+            res = await client.find_account_origin(
+                username_or_id,
+                max_highlight_pages=max_highlight_pages,
+                use_auth_search=use_auth_search,
+            )
+        except Exception as exc:
+            raise self._wrap_exc(exc) from exc
+        if res.get("earliest_tweet") and isinstance(res["earliest_tweet"], dict):
+            res["earliest_tweet"] = self._to_tweet(res["earliest_tweet"]).compact_dict()
+        if isinstance(res.get("early_timeline_sample"), list):
+            res["early_timeline_sample"] = [
+                self._to_tweet(it).compact_dict()
+                for it in res["early_timeline_sample"]
+                if isinstance(it, dict) and it.get("tweet_id")
+            ]
+        return res
 
     async def get_bookmarks(self, *, query: str = "", limit: int = 30) -> list[TweetRecord]:
         if not self.has_auth_cookies():
@@ -511,10 +803,16 @@ class XGraphQLProvider(BaseProvider):
             "data_keys": list((res.get("raw") or {}).get("data", {}).keys()),
         }
 
-    async def raw_query(self, operation: str, variables: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    async def raw_query(
+        self,
+        operation: str,
+        variables: Optional[dict[str, Any]] = None,
+        *,
+        auto_heal_422: bool = True,
+    ) -> dict[str, Any]:
         client = self._get_client()
         try:
-            return await client.call(operation, variables or {})
+            return await client.call(operation, variables or {}, auto_heal_422=auto_heal_422)
         except PermissionError as exc:
             raise ProviderError(str(exc)) from exc
         except Exception as exc:
