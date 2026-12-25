@@ -264,6 +264,7 @@ class XGraphQLProvider(BaseProvider):
         limit: int = 20,
         include_replies: bool = False,
         tab: str = "tweets",
+        sort_by_likes: bool = False,
     ) -> tuple[Optional[AuthorProfile], list[TweetRecord]]:
         if tab == "articles" and not self.has_auth_cookies():
             raise ProviderNotConfiguredError("UserArticlesTweets 分栏需要登录态 Cookie")
@@ -278,9 +279,19 @@ class XGraphQLProvider(BaseProvider):
         else:
             effective_tab = tab if tab != "tweets" else ("tweets" if include_replies else "originals")
         try:
-            items = await client.get_user_timeline(handle, tab=effective_tab, limit=limit)
+            items = await client.get_user_timeline(
+                handle,
+                tab=effective_tab,
+                limit=limit,
+                sort_by_most_liked=sort_by_likes,
+            )
             if not items and effective_tab == "originals" and self.has_auth_cookies():
-                items = await client.get_user_timeline(handle, tab="tweets", limit=limit)
+                items = await client.get_user_timeline(
+                    handle,
+                    tab="tweets",
+                    limit=limit,
+                    sort_by_most_liked=sort_by_likes,
+                )
         except Exception as exc:
             raise self._wrap_exc(exc) from exc
         tweets = [self._to_tweet(it) for it in items]
