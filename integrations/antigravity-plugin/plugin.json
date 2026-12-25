@@ -1,7 +1,7 @@
 {
   "name": "x-intel",
   "displayName": "X-Intel (X.com AI Intelligence)",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Headless AI-native X.com (Twitter) search, creator discovery, live global trends, thread mining, and local SQLite FTS5 knowledge base via MCP.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
