@@ -13,7 +13,7 @@
 
 ## 核心特性概览
 
-- **纯 HTTP 原生 GraphQL 免 Key 开箱即用**：内置仅 ~290KB 的自包含 GraphQL 操作字典（覆盖 603 个只读 Query）与自动 `guest_token` 续期机制。**无需 API Key、无需账号 Cookie、无需启动浏览器渲染页面**，克隆仓库即可秒级查询单帖详情、万字 X Article 长文、完整对话线程与精选高赞评论、博主完整画像、**纯数字 `user_id` 反查**、**博主近期原创与精选高光推文**、**全球实时热榜爆款帖**及**公开社群动态**。
+- **纯 HTTP 原生 GraphQL 免 Key 开箱即用（自带 `429` 秒换 `guest_token` 无限续航）**：内置仅 ~290KB 的自包含 862 个 GraphQL 操作字典（完整开放全部 603 个只读 Query）；当免登录连续高频请求触发单 `guest_token` 的 `429` 限流时，底层零等待自动申请新 `guest_token` 原地满血续航。**无需 API Key、无需账号 Cookie、无需启动浏览器渲染页面**，克隆仓库即可秒级查询单帖详情、万字 X Article 长文、完整对话线程与精选高赞评论、博主完整画像、**纯数字 `user_id` 反查**、**博主近期原创 + 历史高赞代表作 + 深度分页精选高光（支持连翻数百条）+ `syndication` 百条缓存无感聚合**、**全球实时热榜爆款帖**及**公开社群动态**。
 - **单号静默登录 & 多账号 Cookie 号池自动轮换**：支持导入单号 `auth_token` + `ct0` 或配置多账号 `cookie_pool` 负载均衡；当单号触发 HTTP `429` 速率限制时，自动将该账号冷却 15 分钟并零中断切至池内下一健康账号，同时内置 ~0.8ms 离线无头 `x-client-transaction-id` 按需签名守护进程，毫秒级解锁全站搜索、搜博主（People + Typeahead）、无限翻页、X Lists 与个人书签同步。
 - **6 大可插拔数据源智能降级（`auto`）**：统一编排 `x_graphql`（内置纯 HTTP 主力）、`x_api`（官方 API v2）、`twitterapi_io`、`apify`、`browser`（Playwright 静默无头兜底）与 `public`（Bing RSS + FxTwitter/oEmbed 水合兜底），自动识别 Windows / 环境变量代理并透明降级。
 - **本地 SQLite + FTS5 中英文混合知识库**：采集到的所有推文与博主画像自动按 `tweet_id` 去重落盘，记录点赞/转发/浏览量变化曲线，支持毫秒级中英文混合全文检索、自定义标签与研究笔记沉淀、Watchlist 定时监控增量同步，以及一键导出 Markdown 情报简报（可选接入任意 OpenAI 兼容模型自动生成中文研报摘要）。
@@ -41,9 +41,10 @@ pip install -e .
 # 查看 6 大数据源健康状态、自动识别的系统代理与本地库统计
 python -m x_intel status
 
-# 免登录拉取博主档案 + 最新原创推文 / 精选高光帖
-python -m x_intel user zhanx888 --limit 5
-python -m x_intel user OpenAI --tab highlights --limit 5
+# 免登录拉取博主档案 + 最新原创推文 / 历史最高赞爆款 / 精选高光深度翻页
+python -m x_intel user zhanx888 --limit 10
+python -m x_intel user zhanx888 --sort-by-likes --limit 10
+python -m x_intel user elonmusk --tab highlights --limit 60
 
 # 免登录用纯数字 User ID 反查博主完整档案
 python -m x_intel lookup-user 4398626122 --json
@@ -119,7 +120,7 @@ python -m x_intel serve --host 127.0.0.1 --port 18765
 | :--- | :---: | :--- |
 | `x_lookup_user` | ✅ | **账号与纯数字 User ID 双向精确查询**：支持传入 `@username`、主页链接或**纯数字 `user_id`（如 `4398626122`）**，免登录纯 HTTP 秒级返回昵称、简介、粉丝数、关注数、总发帖数、认证类型、锁推状态（`protected`）、注册时间与头像横幅。 |
 | `x_search_users` | ✅（有兜底） | **按领域关键词或昵称搜博主**：登录态并发调用 X 原生 `People` 搜索与 `Typeahead` 实时联想；免登录态自动通过精确账号探测 + 热门话题推文作者聚合发现相关领域活跃大 V 并按粉丝量排序。 |
-| `x_user_timeline` | ✅ | **博主多维分栏时间线**：支持传 `@username` 或纯数字 `user_id`，支持 `tab` 切换 `tweets`（全部）、`originals`（纯原创主贴，**免登录直连**）、`highlights`（置顶精选高光代表作，**免登录直连**）、`articles`（长文专栏）、`photos`（图片）、`videos`（视频）。 |
+| `x_user_timeline` | ✅ | **博主多维分栏时间线**：支持传 `@username` 或纯数字 `user_id`，支持 `sort_by_likes=true` 一键按点赞热度提取历史爆款，支持 `tab` 切换 `tweets`（全部）、`originals`（纯原创主贴，**免登录多路智能聚合**）、`highlights`（置顶精选高光代表作，**免登录支持 `cursor_type` 深度连续翻页**）、`articles`（长文专栏）、`photos`（图片）、`videos`（视频）。 |
 | `x_followers` | 需 Cookie | 拉取指定博主的粉丝列表（返回结构化 `users[]` 画像数组与下一页分页 `cursors`，自动存入本地博主库）。 |
 | `x_following` | 需 Cookie | 拉取指定博主的关注列表（返回结构化 `users[]` 画像数组与下一页分页 `cursors`，自动存入本地博主库）。 |
 
@@ -190,7 +191,7 @@ x-intel/
 ├── .env.example                    # 环境变量配置模板
 ├── x_intel/
 │   ├── graphql_client.py           # 内置 X 2026 纯 HTTP 异步 GraphQL 引擎（含多号池轮换、双模解析与自动翻页）
-│   ├── xrev_assets/                # 自包含 862 操作字典 pv_map.json 与 ~0.8ms 离线无头 txid 生成器
+│   ├── xrev_assets/                # 自包含 862 个 GraphQL 操作字典（开放 603 个只读 Query）与 ~0.8ms 离线无头 txid 生成器
 │   ├── providers/                  # 6 大可插拔数据源适配器与 auto 智能降级路由器
 │   ├── storage.py                  # SQLite WAL + FTS5 中英文混合全文检索与互动历史知识库
 │   ├── digest.py                   # Markdown 研究简报生成器与可选 OpenAI 兼容 LLM 总结器
