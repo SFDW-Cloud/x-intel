@@ -1,0 +1,1570 @@
+{
+  "source": "xrev-2026-12-guest-surface",
+  "total_queries": 603,
+  "guest_200_count": 56,
+  "guest_200_ops": [
+    "AiTrendById",
+    "AiTrendByRestId",
+    "ArticleByTweetId",
+    "CommunityByRestId",
+    "CommunityTweetsLoggedOutTimeline",
+    "EventIdTitleQuery",
+    "GlobalTrendingSearchTimelineLoggedOut",
+    "GlobalTrendingTimelineLoggedOut",
+    "NBASchedule",
+    "NBATeams",
+    "NFLGameHydrate",
+    "NFLGameOdds",
+    "NFLGamePlayerProps",
+    "NFLGameRoster",
+    "NFLSchedule",
+    "NFLSeasonStats",
+    "NFLStandings",
+    "NFLWeeklyInjuries",
+    "NflGameUnfurlQuery",
+    "NflTop100",
+    "SportsGameLatestTimeline",
+    "TickerPostsQuery",
+    "TweetDetail",
+    "TweetResultByRestId",
+    "UserByScreenName",
+    "UserHighlightsTweets",
+    "UserOriginalsTimeline",
+    "UserSportsProfile",
+    "UserTweets",
+    "articleReaderModeByTweetIdQuery",
+    "broadcastChatSessionSendersQuery",
+    "communityTimelineMediaQuery",
+    "communityTimelineQuery",
+    "communityTimelineRankedQuery",
+    "creatorSubscribeLoggedOutQuery",
+    "creatorSubscribePaywallQuery",
+    "creatorSubscribeSlotQuery",
+    "electionChamberOverviewsQuery",
+    "electionDataCreditQuery",
+    "electionKeyRacesQuery",
+    "electionLiveResultsQuery",
+    "electionPollAveragesQuery",
+    "electionRaceCountiesQuery",
+    "electionRaceForecastQuery",
+    "electionRaceLivePulseQuery",
+    "electionRaceMapQuery",
+    "electionRacePageQuery",
+    "electionRacesQuery",
+    "electionsChatStateQuery",
+    "electionsHubQuery",
+    "electionsTimelineFeedQuery",
+    "intentFollowUserByScreenNameQuery",
+    "playPostsQuery",
+    "tweetEditHistoryQuery",
+    "userHoverCardBodyQuery",
+    "userIdRedirectQuery"
+  ],
+  "op_args": {
+    "AboutAccountQuery": [
+      "screenName"
+    ],
+    "AiTrendById": [
+      "trendId"
+    ],
+    "AudioSpaceById": [
+      "spaceId",
+      "includePeek"
+    ],
+    "BookmarkTimeline": [
+      "count",
+      "cursor"
+    ],
+    "BroadcastQuery": [
+      "broadcastId",
+      "withCard",
+      "withCardDetails",
+      "withChatPanel",
+      "withDock",
+      "withPage"
+    ],
+    "BroadcasterNotificationsButtonQuery": [
+      "userId"
+    ],
+    "CachedFocalTweetQuery": [
+      "restId",
+      "withFocalTweet"
+    ],
+    "CommunityByRestId": [
+      "communityId"
+    ],
+    "CommunityRulesQuery": [
+      "communityId"
+    ],
+    "ExploreNewsFeed": [
+      "restId",
+      "limit"
+    ],
+    "FootballGameBroadcasts": [
+      "league",
+      "game_id"
+    ],
+    "GlobalTrendingPostsLoggedOut": [
+      "timeFilter",
+      "count"
+    ],
+    "GlobalTrendingSearchPostsLoggedOut": [
+      "tag",
+      "timeFilter",
+      "count"
+    ],
+    "GlobalTrendingSearchTimelineLoggedOut": [
+      "tag",
+      "timeFilter",
+      "count",
+      "cursor"
+    ],
+    "GlobalTrendingTimelineLoggedOut": [
+      "placeId",
+      "tag",
+      "topicId",
+      "timeFilter",
+      "count",
+      "cursor"
+    ],
+    "HashtagCommunityPostsQuery": [
+      "communityId",
+      "count",
+      "cursor",
+      "hashtag"
+    ],
+    "HistoryFoldersQuery": [
+      "rawQuery",
+      "count",
+      "cursor"
+    ],
+    "HomeLatestTimelineQuery": [
+      "count",
+      "cursor",
+      "enableRanking",
+      "requestContext",
+      "seenTweetIds"
+    ],
+    "HomeTimeline": [
+      "count",
+      "cursor",
+      "deviceStatus",
+      "requestContext",
+      "seenTweetIds",
+      "tag",
+      "topicIds"
+    ],
+    "HubGameChatState": [
+      "league",
+      "gameRestId"
+    ],
+    "ListByIdQuery": [
+      "listId"
+    ],
+    "ListIdTitleQuery": [
+      "listId"
+    ],
+    "ListTimeline": [
+      "listId",
+      "count",
+      "cursor"
+    ],
+    "ListsDiscovery": [
+      "count",
+      "cursor"
+    ],
+    "MLBGameHydrate": [
+      "rest_id",
+      "includeLineupSeasonStats"
+    ],
+    "MLBGameOdds": [
+      "rest_id",
+      "includeLineupSeasonStats"
+    ],
+    "MLBGamePlayerProps": [
+      "rest_id",
+      "includeLineupSeasonStats"
+    ],
+    "MLBLeaders": [
+      "season_year",
+      "league",
+      "limit"
+    ],
+    "MLBLiveGame": [
+      "rest_id",
+      "includeLineupSeasonStats"
+    ],
+    "MLBMatchup": [
+      "away_team_rest_id",
+      "home_team_rest_id",
+      "recent_start_ms",
+      "recent_end_ms"
+    ],
+    "MLBPostseasonRounds": [
+      "rest_id",
+      "includeLineupSeasonStats"
+    ],
+    "MLBSchedule": [
+      "start_ms",
+      "end_ms",
+      "limit",
+      "includeOdds"
+    ],
+    "MLBScheduleDays": [
+      "start_ms",
+      "end_ms",
+      "limit"
+    ],
+    "MLBStandings": [
+      "season_year",
+      "season_type"
+    ],
+    "NBAGameHydrate": [
+      "league",
+      "awayTeamId",
+      "homeTeamId"
+    ],
+    "NBAGameOdds": [
+      "league",
+      "awayTeamId",
+      "homeTeamId"
+    ],
+    "NBALiveGame": [
+      "league",
+      "awayTeamId",
+      "homeTeamId"
+    ],
+    "NBAMatchup": [
+      "away_team_rest_id",
+      "home_team_rest_id",
+      "recent_start_ms",
+      "recent_end_ms"
+    ],
+    "NBAMatchupSeason": [
+      "away_team_rest_id",
+      "home_team_rest_id",
+      "recent_start_ms",
+      "recent_end_ms"
+    ],
+    "NBAPlayerProfile": [
+      "rest_id",
+      "userIds"
+    ],
+    "NBASchedule": [
+      "start_ms",
+      "end_ms",
+      "limit",
+      "includeOdds"
+    ],
+    "NBAScheduleDays": [
+      "start_ms",
+      "end_ms",
+      "limit"
+    ],
+    "NCAAFBGameHydrate": [
+      "league",
+      "awayTeamId",
+      "homeTeamId"
+    ],
+    "NCAAFBGameOdds": [
+      "rest_id",
+      "play_id",
+      "includes_play"
+    ],
+    "NCAAFBLiveGame": [
+      "rest_id",
+      "play_id",
+      "includes_play"
+    ],
+    "NCAAFBSchedule": [
+      "start_time",
+      "end_time",
+      "includeOdds"
+    ],
+    "NFLGameOdds": [
+      "rest_id",
+      "play_id",
+      "includes_play",
+      "includes_stats"
+    ],
+    "NFLGamePlayerProps": [
+      "rest_id",
+      "play_id",
+      "includes_play",
+      "includes_stats"
+    ],
+    "NFLGameRoster": [
+      "rest_id"
+    ],
+    "NFLLiveGame": [
+      "rest_id",
+      "play_id",
+      "includes_play",
+      "includes_stats"
+    ],
+    "NFLMatchupSeason": [
+      "rest_id"
+    ],
+    "NFLSchedule": [
+      "start_time",
+      "end_time",
+      "team_id",
+      "includeOdds"
+    ],
+    "NHLGameHydrate": [
+      "league",
+      "awayTeamId",
+      "homeTeamId"
+    ],
+    "NHLGameOdds": [
+      "league",
+      "awayTeamId",
+      "homeTeamId"
+    ],
+    "NHLLiveGame": [
+      "league",
+      "awayTeamId",
+      "homeTeamId"
+    ],
+    "NHLMatchup": [
+      "away_team_rest_id",
+      "home_team_rest_id",
+      "recent_start_ms",
+      "recent_end_ms"
+    ],
+    "NHLMatchupSeason": [
+      "away_team_rest_id",
+      "home_team_rest_id",
+      "recent_start_ms",
+      "recent_end_ms"
+    ],
+    "NHLPlayerProfile": [
+      "rest_id",
+      "userIds"
+    ],
+    "NHLSchedule": [
+      "start_ms",
+      "end_ms",
+      "limit",
+      "includeOdds"
+    ],
+    "NHLScheduleDays": [
+      "start_ms",
+      "end_ms",
+      "limit"
+    ],
+    "NoteMatchPageQuery": [
+      "noteId"
+    ],
+    "NotePageQuery": [
+      "userIds"
+    ],
+    "NotificationsTimeline": [
+      "timelineType",
+      "count",
+      "cursor"
+    ],
+    "SearchByRawQuery": [
+      "rawQuery",
+      "product",
+      "querySource",
+      "count",
+      "cursor",
+      "withMediaGridTweet"
+    ],
+    "SoccerGameHydrate": [
+      "rest_id",
+      "league",
+      "includeMatchweeks"
+    ],
+    "SoccerGameOdds": [
+      "rest_id",
+      "league",
+      "includeMatchweeks"
+    ],
+    "SoccerGamePregame": [
+      "rest_id",
+      "league"
+    ],
+    "SoccerLeaders": [
+      "league",
+      "start_ms",
+      "end_ms",
+      "limit"
+    ],
+    "SoccerMatchweeks": [
+      "league",
+      "start_ms",
+      "end_ms",
+      "limit"
+    ],
+    "SoccerSchedule": [
+      "league",
+      "start_ms",
+      "end_ms",
+      "limit"
+    ],
+    "SoccerStandings": [
+      "league",
+      "start_ms",
+      "end_ms",
+      "limit"
+    ],
+    "SportsGameCoachingStaff": [
+      "league",
+      "awayTeamId",
+      "homeTeamId"
+    ],
+    "SportsGameLatestTimeline": [
+      "gameId",
+      "count",
+      "cursor"
+    ],
+    "SportsGameTopTimeline": [
+      "gameId",
+      "count",
+      "cursor"
+    ],
+    "SportsGamesLiveViewers": [
+      "league",
+      "gameRestIds"
+    ],
+    "SportsHubBySport": [
+      "takeover_key",
+      "tab_key"
+    ],
+    "SportsHubEventTab": [
+      "takeover_key",
+      "tab_key"
+    ],
+    "SportsProductAdSlots": [
+      "rest_id",
+      "includesVideo"
+    ],
+    "SportsProductChatState": [
+      "league",
+      "gameRestId"
+    ],
+    "SportsProductGameReminders": [
+      "league",
+      "game_rest_id"
+    ],
+    "SportsProductLeagueMediaSeries": [
+      "league",
+      "series_key",
+      "posts_cursor",
+      "includeBroadcasts"
+    ],
+    "SportsProductLeagueTeams": [
+      "league",
+      "isNfl"
+    ],
+    "SportsProductLiveViewers": [
+      "league",
+      "gameRestId",
+      "viewing"
+    ],
+    "SportsProductMediaSeriesManager": [
+      "league",
+      "series_key",
+      "posts_cursor",
+      "includeBroadcasts"
+    ],
+    "SportsProductTeamPicker": [
+      "league",
+      "gameRestId"
+    ],
+    "SportsProductTeamTallies": [
+      "league",
+      "gameRestId"
+    ],
+    "SportsTeamLastGameHighlights": [
+      "league",
+      "away_team_id",
+      "home_team_id"
+    ],
+    "SportsTeamRosterFollowState": [
+      "rest_id",
+      "includeRoster",
+      "includeSchedule",
+      "includeNbaGames",
+      "includeNhlGames",
+      "includeSoccerGames",
+      "start_time",
+      "end_time"
+    ],
+    "StoryTopicStories": [
+      "restId",
+      "limit"
+    ],
+    "TickerPostsQuery": [
+      "rawQuery",
+      "product",
+      "count",
+      "cursor"
+    ],
+    "TickerYearStatsQuery": [
+      "assetSymbol",
+      "timeframe",
+      "candleSize"
+    ],
+    "TweetDetail": [
+      "controllerData",
+      "cursor",
+      "focalTweetId",
+      "rankingMode",
+      "referrer",
+      "ruxContext",
+      "withFocalTweet",
+      "withRuxInjections"
+    ],
+    "TweetResultById": [
+      "rest_id",
+      "includesVideo"
+    ],
+    "TweetResultByRestId": [
+      "restId",
+      "withFocalTweet"
+    ],
+    "UserArticlesTweets": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "UserByScreenName": [
+      "screenName",
+      "withIdentity"
+    ],
+    "UserHighlightsTweets": [
+      "screenName",
+      "count",
+      "cursor",
+      "sortByMostLiked"
+    ],
+    "UserLiveTimeline": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "UserOriginalsTimeline": [
+      "screenName",
+      "count",
+      "cursor",
+      "sortByMostLiked"
+    ],
+    "UserPhotoTimeline": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "UserRepliesTimeline": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "UserRepostsTimeline": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "UserSuperFollowTweets": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "UserTweets": [
+      "screenName",
+      "count",
+      "cursor",
+      "sortByMostLiked"
+    ],
+    "UserVideoTimeline": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "UsersByRestIds": [
+      "league",
+      "gameRestId"
+    ],
+    "WriteNoteFormQuery": [
+      "userIds"
+    ],
+    "WriteNotePrinciplesQuery": [
+      "userIds"
+    ],
+    "accountOverviewDailyQuery": [
+      "include_previous",
+      "current_from",
+      "current_from_iso",
+      "current_to",
+      "current_to_iso",
+      "prev_from",
+      "prev_from_iso",
+      "prev_to",
+      "prev_to_iso",
+      "backfill_from",
+      "backfill_to",
+      "show_realtime_active_followers",
+      "show_verified_followers"
+    ],
+    "accountOverviewHourlyQuery": [
+      "include_previous",
+      "current_from",
+      "current_from_iso",
+      "current_to",
+      "current_to_iso",
+      "prev_from",
+      "prev_from_iso",
+      "prev_to",
+      "prev_to_iso",
+      "show_realtime_active_followers",
+      "show_verified_followers"
+    ],
+    "accountSwitchSlotUsersQuery": [
+      "userIds"
+    ],
+    "activeFollowersTileQuery": [
+      "include_previous",
+      "current_from",
+      "current_from_iso",
+      "current_to",
+      "current_to_iso",
+      "prev_from",
+      "prev_from_iso",
+      "prev_to",
+      "prev_to_iso",
+      "show_realtime_active_followers",
+      "show_verified_followers"
+    ],
+    "affiliatesQuery": [
+      "screenName",
+      "teamName",
+      "count",
+      "cursor"
+    ],
+    "articleComposerListQuery": [
+      "userId",
+      "lifecycle",
+      "count",
+      "cursor"
+    ],
+    "articleNativeEventsSummaryQuery": [
+      "restId"
+    ],
+    "articleReaderModeByTweetIdQuery": [
+      "restId"
+    ],
+    "athleteTrayUserQuery": [
+      "userIds"
+    ],
+    "audienceOverviewDataQuery": [
+      "from_time_incl",
+      "to_time_excl",
+      "dimensions",
+      "heatmap_from_time_incl",
+      "heatmap_to_time_excl",
+      "requested_metrics"
+    ],
+    "blockedAccountsQuery": [
+      "count",
+      "cursor"
+    ],
+    "bookmarkCollectionQuery": [
+      "bookmarkCollectionId",
+      "count",
+      "cursor"
+    ],
+    "bookmarkSearchQuery": [
+      "rawQuery",
+      "count",
+      "cursor"
+    ],
+    "bookmarksAddToFolderFoldersQuery": [
+      "userIds"
+    ],
+    "bookmarksAddToFolderQuery": [
+      "userIds"
+    ],
+    "boostMyPostsQuery": [
+      "userId",
+      "count",
+      "cursor"
+    ],
+    "boostSearchQuery": [
+      "rawQuery",
+      "count",
+      "cursor"
+    ],
+    "boostedPostsQuery": [
+      "userId",
+      "count",
+      "cursor"
+    ],
+    "brandPartnerPickerQuery": [
+      "query"
+    ],
+    "broadcastChatSessionSendersQuery": [
+      "userIds"
+    ],
+    "broadcastClipComposerQuery": [
+      "broadcast_id"
+    ],
+    "broadcastClipEditorQuery": [
+      "broadcastId"
+    ],
+    "broadcastLiveFacepileUsersQuery": [
+      "screenNames"
+    ],
+    "broadcastNotLivePageQuery": [
+      "screenName"
+    ],
+    "businessInsightsGroupsTabQuery": [
+      "withFocalTweet",
+      "withSelfThreadCheck"
+    ],
+    "businessInsightsGroupsTabSelectedClusterQuery": [
+      "rest_id",
+      "posts_cursor",
+      "posts_limit"
+    ],
+    "businessInsightsMonitorTabFiltersQuery": [
+      "rest_id",
+      "posts_cursor",
+      "posts_limit"
+    ],
+    "businessInsightsMonitorTabPostsQuery": [
+      "categories",
+      "cursor",
+      "end_date",
+      "limit",
+      "min_strength",
+      "order",
+      "product_bucket",
+      "q",
+      "sentiment",
+      "sort_by",
+      "start_date",
+      "top_k"
+    ],
+    "businessInsightsOverviewTabQuery": [
+      "clusters_limit",
+      "clusters_order",
+      "clusters_sort_by",
+      "posts_limit",
+      "posts_order",
+      "posts_sort_by",
+      "top_k"
+    ],
+    "businessPortalNavQuery": [
+      "loggedInUserId",
+      "withLoggedInAccount"
+    ],
+    "chatInviteHandoffQuery": [
+      "inviteId"
+    ],
+    "cohostInviteBroadcasterHeaderQuery": [
+      "broadcastId"
+    ],
+    "commerceAccountQuery": [
+      "screenName"
+    ],
+    "communitiesExploreQuery": [
+      "count",
+      "cursor",
+      "topicId"
+    ],
+    "communitiesHomeQuery": [
+      "count",
+      "cursor"
+    ],
+    "communitiesHomeRankedQuery": [
+      "count",
+      "cursor"
+    ],
+    "communitiesMembershipsQuery": [
+      "count",
+      "cursor"
+    ],
+    "communityComposeAudienceQuery": [
+      "communityId"
+    ],
+    "communityListsQuery": [
+      "communityId"
+    ],
+    "communityMemberRequestsNextPageQuery": [
+      "communityId",
+      "count",
+      "cursor"
+    ],
+    "communityMemberRequestsQuery": [
+      "communityId"
+    ],
+    "communityMembersInviteModalQuery": [
+      "communityId",
+      "prefix"
+    ],
+    "communityMembersInviteTypeaheadQuery": [
+      "communityId",
+      "prefix"
+    ],
+    "communityMembersQuery": [
+      "communityId",
+      "count",
+      "cursor"
+    ],
+    "communityMembersTypeaheadQuery": [
+      "communityId",
+      "prefix"
+    ],
+    "communityModerationLogBannedPageQuery": [
+      "communityId",
+      "count",
+      "cursor"
+    ],
+    "communityModerationLogMembersPageQuery": [
+      "communityId",
+      "count",
+      "cursor"
+    ],
+    "communityModerationLogPostsPageQuery": [
+      "communityId",
+      "count",
+      "cursor"
+    ],
+    "communityModerationLogQuery": [
+      "communityId"
+    ],
+    "communityModeratorsQuery": [
+      "communityId",
+      "count",
+      "cursor"
+    ],
+    "communityReportedPostsNextPageQuery": [
+      "communityId",
+      "count",
+      "cursor"
+    ],
+    "communityReportedPostsQuery": [
+      "communityId"
+    ],
+    "communityTimelineMediaQuery": [
+      "communityId",
+      "count",
+      "cursor"
+    ],
+    "communityTimelineQuery": [
+      "communityId",
+      "count",
+      "cursor"
+    ],
+    "communityTimelineRankedQuery": [
+      "communityId",
+      "count",
+      "cursor",
+      "rankingMode",
+      "displayLocation"
+    ],
+    "composeOpeningsDraftListQuery": [
+      "userIds"
+    ],
+    "composeOpeningsScheduledListQuery": [
+      "userIds"
+    ],
+    "composerReplyRecipientsPickerQuery": [
+      "userIds"
+    ],
+    "composerTweetMediaQuery": [
+      "restId"
+    ],
+    "connectQuery": [
+      "count",
+      "cursor",
+      "context"
+    ],
+    "contentPageQuery": [
+      "from_time",
+      "to_time",
+      "max_results",
+      "query_page_size",
+      "requested_metrics"
+    ],
+    "conversationParticipantsUsersQuery": [
+      "userIds"
+    ],
+    "creatorSubscribeLoggedOutQuery": [
+      "restId"
+    ],
+    "creatorSubscribePaywallQuery": [
+      "restId"
+    ],
+    "creatorSubscribeSlotQuery": [
+      "screenName"
+    ],
+    "creatorSubscribeSuccessSlotContentQuery": [
+      "screenName"
+    ],
+    "creatorSubscribeSuccessSlotQuery": [
+      "screenName"
+    ],
+    "creatorSubscribersQuery": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "creatorSubscriptionsQuery": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "delegateAccountsQuery": [
+      "loggedInUserId",
+      "withLoggedInAccount"
+    ],
+    "dmReportMessageListSlotQuery": [
+      "userIds"
+    ],
+    "editTweetOpeningQuery": [
+      "userIds"
+    ],
+    "electionChamberOverviewsQuery": [
+      "electionId",
+      "chamberId"
+    ],
+    "electionLiveResultsQuery": [
+      "electionId",
+      "updatedSinceMs",
+      "cursor",
+      "limit"
+    ],
+    "electionPollAveragesQuery": [
+      "raceId",
+      "fromDate"
+    ],
+    "electionRaceCountiesQuery": [
+      "raceId",
+      "cursor"
+    ],
+    "electionRaceLivePulseQuery": [
+      "raceId",
+      "cursor"
+    ],
+    "electionRaceMapQuery": [
+      "raceId",
+      "cursor"
+    ],
+    "electionRacesQuery": [
+      "electionId",
+      "chamberId"
+    ],
+    "electionsChatStateViewerBeatQuery": [
+      "electionId",
+      "chamberId"
+    ],
+    "electionsTimelineFeedQuery": [
+      "eventId",
+      "isTop",
+      "count",
+      "cursor"
+    ],
+    "exploreForYouQuery": [
+      "count",
+      "cursor"
+    ],
+    "exploreLiveBroadcastGridQuery": [
+      "categoryId",
+      "limit"
+    ],
+    "exploreLiveCategorySectionsQuery": [
+      "categoryId"
+    ],
+    "exploreTrendsQuery": [
+      "count",
+      "cursor"
+    ],
+    "favoriteLeaguesPickerQuery": [
+      "listId"
+    ],
+    "followerRequestsQuery": [
+      "count",
+      "cursor"
+    ],
+    "followersQuery": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "followersYouFollowQuery": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "followingQuery": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "footballAthleteTrayQuery": [
+      "userIds"
+    ],
+    "genericTimelineQuery": [
+      "timelineId",
+      "count",
+      "cursor"
+    ],
+    "globalSearchTypeaheadQuery": [
+      "query",
+      "cashtagQuery",
+      "withCashtag"
+    ],
+    "graduatedAccessSlotQuery": [
+      "userIds"
+    ],
+    "hashtagTypeaheadQuery": [
+      "withHashtags",
+      "withQuerySuggestions",
+      "withUsers"
+    ],
+    "hiddenRepliesModeratedTimelineQuery": [
+      "rootTweetId",
+      "count",
+      "cursor"
+    ],
+    "importedBlockedAccountsQuery": [
+      "count",
+      "cursor"
+    ],
+    "insightProviderGetQuery": [
+      "previous_query",
+      "original_query"
+    ],
+    "insightsListContextQuery": [
+      "tags",
+      "title",
+      "advanced_query",
+      "notifications_enabled"
+    ],
+    "intentModalPostQuery": [
+      "restId"
+    ],
+    "latestCommunitiesPostSearchQuery": [
+      "count",
+      "cursor",
+      "rawQuery"
+    ],
+    "likesQuery": [
+      "userId",
+      "count",
+      "cursor"
+    ],
+    "linkedMediaPreviewQuery": [
+      "tweet_id"
+    ],
+    "listAddMemberSlotQuery": [
+      "cursor",
+      "userId",
+      "viewerId"
+    ],
+    "listCreationRecommendedUsersQuery": [
+      "listId",
+      "count",
+      "cursor"
+    ],
+    "listEditRecommendedUsersQuery": [
+      "listId",
+      "count",
+      "cursor"
+    ],
+    "listEditSlotQuery": [
+      "userIds"
+    ],
+    "listHoverCardBodyQuery": [
+      "listId"
+    ],
+    "listMembersQuery": [
+      "listId",
+      "count",
+      "cursor"
+    ],
+    "listMembersSuggestedSlotQuery": [
+      "userIds"
+    ],
+    "listMembersSuggestedSlotSearchMembershipQuery": [
+      "query"
+    ],
+    "listMembersSuggestedSlotSearchQuery": [
+      "query"
+    ],
+    "listSubscribersQuery": [
+      "listId",
+      "count",
+      "cursor"
+    ],
+    "listsManagementQuery": [
+      "count",
+      "cursor"
+    ],
+    "listsMembershipsQuery": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "listsSearchQuery": [
+      "query",
+      "count",
+      "cursor"
+    ],
+    "liveDetailsTimeSeriesQuery": [
+      "broadcastId",
+      "startTime",
+      "endTime"
+    ],
+    "liveEventCardVideoQuery": [
+      "tweetId"
+    ],
+    "liveEventHeaderQuery": [
+      "eventId",
+      "count",
+      "cursor",
+      "latest"
+    ],
+    "liveEventTimelineQuery": [
+      "eventId",
+      "count",
+      "cursor",
+      "latest"
+    ],
+    "liveEventTimelineTabsQuery": [
+      "eventId",
+      "count",
+      "cursor",
+      "latest"
+    ],
+    "markReportedPostsRetainQuery": [
+      "userId"
+    ],
+    "mediaHistoryMostLikedMatchesNextPageQuery": [
+      "tweetId",
+      "count",
+      "cursor"
+    ],
+    "mediaHistoryRecentMatchesNextPageQuery": [
+      "tweetId",
+      "count",
+      "cursor"
+    ],
+    "mediaHistorySimilarMatchesNextPageQuery": [
+      "tweetId",
+      "count",
+      "cursor"
+    ],
+    "mediaMetricsQuery": [
+      "from_timestamp",
+      "to_timestamp",
+      "to_timestamp_revenue",
+      "metric_types",
+      "estimated_revenue_enabled"
+    ],
+    "mentionTypeaheadQuery": [
+      "count",
+      "query"
+    ],
+    "messageReactorsQuery": [
+      "league",
+      "gameRestId"
+    ],
+    "mlbAthleteTrayAccountQuery": [
+      "userIds"
+    ],
+    "mlbAthleteTrayQuery": [
+      "mlbPlayerId",
+      "userIds"
+    ],
+    "mutedAccountsQuery": [
+      "count",
+      "cursor"
+    ],
+    "myReactionsQuery": [
+      "league",
+      "gameRestId"
+    ],
+    "noteMatchesNextPageQuery": [
+      "noteId",
+      "count",
+      "cursor"
+    ],
+    "noteRequestCompleteSlotQuery": [
+      "userIds"
+    ],
+    "noteRequestIntroSlotQuery": [
+      "userIds"
+    ],
+    "notificationDetailQuery": [
+      "notificationId",
+      "count",
+      "cursor"
+    ],
+    "ocfUserRecommendationsUrtQuery": [
+      "restIds"
+    ],
+    "paidPartnershipAddCreatorsQuery": [
+      "hasScreenName",
+      "query",
+      "screenName"
+    ],
+    "playPostsQuery": [
+      "includesEngagement",
+      "restIds"
+    ],
+    "postDetailsProviderAudienceQuery": [
+      "rest_id",
+      "from_time_incl",
+      "to_time_excl",
+      "dimensions"
+    ],
+    "postDetailsProviderFirst48HoursDataQuery": [
+      "rest_id",
+      "requested_metrics",
+      "to_time",
+      "from_time",
+      "granularity"
+    ],
+    "postDetailsProviderLast48HoursOrganicDataQuery": [
+      "rest_id",
+      "requested_metrics",
+      "to_time",
+      "from_time",
+      "granularity"
+    ],
+    "postDetailsProviderMetricsTotalQuery": [
+      "rest_id",
+      "requested_metrics",
+      "from_time",
+      "to_time"
+    ],
+    "postDetailsProviderRealtimeDataQuery": [
+      "restId",
+      "fromTimestamp",
+      "toTimestamp",
+      "granularity"
+    ],
+    "postListQuery": [
+      "query",
+      "cursor",
+      "product"
+    ],
+    "prefetchedTypeaheadUsersQuery": [
+      "userIds"
+    ],
+    "premiumAdsBenefitStatsQuery": [
+      "startMs",
+      "endMs"
+    ],
+    "premiumAdsBenefitSubscriptionQuery": [
+      "userIds"
+    ],
+    "professionalHomePromotionsQuery": [
+      "userId",
+      "count",
+      "cursor"
+    ],
+    "professionalHomeQuery": [
+      "now",
+      "past7Days",
+      "past14Days"
+    ],
+    "profileAnalyticsPreviewQuery": [
+      "restId",
+      "fromTime",
+      "toTime"
+    ],
+    "profileBlockEditorBlockQuery": [
+      "userIds"
+    ],
+    "profileBlockEditorSectionsQuery": [
+      "userIds"
+    ],
+    "profileClusterFollowQuery": [
+      "userId"
+    ],
+    "promotedActivityQuery": [
+      "restId",
+      "fromTime",
+      "toTime"
+    ],
+    "promotionInfoRejectionReasonsQuery": [
+      "restId",
+      "fromTime",
+      "toTime"
+    ],
+    "quickFreeTrialAdStatsQuery": [
+      "lookbackDays",
+      "startMs",
+      "endMs"
+    ],
+    "quickFreeTrialPageQuery": [
+      "userIds"
+    ],
+    "quickPromoteBudgetSelectReachQuery": [
+      "userId",
+      "adAccountId",
+      "objective",
+      "dailyBudgetMicros",
+      "totalBudgetMicros",
+      "currency",
+      "targeting"
+    ],
+    "quickPromoteLocationSearchQuery": [
+      "userId",
+      "adAccountId",
+      "objective",
+      "dailyBudgetMicros",
+      "totalBudgetMicros",
+      "currency",
+      "targeting"
+    ],
+    "quickPromotePaymentMethodsQuery": [
+      "userId",
+      "adAccountId",
+      "objective",
+      "dailyBudgetMicros",
+      "totalBudgetMicros",
+      "currency",
+      "targeting"
+    ],
+    "quotePostPreviewQuery": [
+      "userIds"
+    ],
+    "reactionCatalogQuery": [
+      "league",
+      "gameRestId"
+    ],
+    "recentSearchesUsersQuery": [
+      "userIds"
+    ],
+    "relevantPeopleSidebarAuthorQuery": [
+      "focalTweetId"
+    ],
+    "relevantPeopleSidebarUsersQuery": [
+      "userIds"
+    ],
+    "replyContextParentQuery": [
+      "userIds"
+    ],
+    "replyRecipientsModalUsersQuery": [
+      "user_ids"
+    ],
+    "reportDetailSlotQuery": [
+      "userIds"
+    ],
+    "repostQuotedPostScribeItemQuery": [
+      "tweetId"
+    ],
+    "searchCommunityPostsQuery": [
+      "communityId",
+      "count",
+      "cursor",
+      "query",
+      "rankingMode"
+    ],
+    "selfThreadNeighborsQuery": [
+      "restId"
+    ],
+    "setupProfileFlowSlotViewerProfileQuery": [
+      "restId"
+    ],
+    "smartTagAttachmentCardQuery": [
+      "assetSymbol",
+      "timeframe",
+      "candleSize"
+    ],
+    "smartTagAttachmentFooterRefetchQuery": [
+      "assetSymbol",
+      "timeframe",
+      "candleSize",
+      "fromTimestampMs",
+      "toTimestampMs"
+    ],
+    "smartTagChartSheetAssetRefetchQuery": [
+      "assetSymbol",
+      "timeframe",
+      "candleSize"
+    ],
+    "smartTagChartSheetChartDataRefetchQuery": [
+      "assetSymbol",
+      "timeframe",
+      "candleSize"
+    ],
+    "smartTagChartSheetQuery": [
+      "assetSymbol",
+      "timeframe",
+      "candleSize"
+    ],
+    "smartTagMediumAttachmentQuery": [
+      "assetSymbol",
+      "timeframe",
+      "candleSize",
+      "fromTimestampMs",
+      "toTimestampMs"
+    ],
+    "smartTagQuoteRowQuery": [
+      "assetSymbol",
+      "timeframe",
+      "candleSize"
+    ],
+    "smartTagQuoteTileQuery": [
+      "assetSymbol",
+      "timeframe",
+      "candleSize"
+    ],
+    "spaceAnalyticsDialogQuery": [
+      "spaceId"
+    ],
+    "spaceClipQuery": [
+      "spaceId"
+    ],
+    "spaceCommunitySelectQuery": [
+      "userIds"
+    ],
+    "tagPeopleModalSearchQuery": [
+      "hasHandle",
+      "query",
+      "screen_name"
+    ],
+    "tagPeopleTypeaheadQuery": [
+      "hasScreenName",
+      "query",
+      "screenName"
+    ],
+    "taggedPeopleUsersQuery": [
+      "userIds"
+    ],
+    "threadSidebarUsersQuery": [
+      "participantRestIds",
+      "socialProofRestIds"
+    ],
+    "topCommunitiesPostSearchQuery": [
+      "count",
+      "cursor",
+      "rawQuery"
+    ],
+    "trendingHistoryQuery": [
+      "trendId",
+      "count",
+      "cursor"
+    ],
+    "tweetActivityQuery": [
+      "restId",
+      "fromTime",
+      "toTime"
+    ],
+    "tweetEditHistoryQuery": [
+      "tweetId",
+      "count",
+      "cursor"
+    ],
+    "tweetFavoritersQuery": [
+      "tweetId",
+      "count",
+      "cursor",
+      "enableRanking"
+    ],
+    "tweetMediaQuery": [
+      "restId"
+    ],
+    "tweetNotificationsQuery": [
+      "count",
+      "cursor"
+    ],
+    "tweetRetweetersQuery": [
+      "tweetId",
+      "count",
+      "cursor",
+      "enableRanking"
+    ],
+    "unifiedCardReminderQuery": [
+      "restId",
+      "isSubscribe"
+    ],
+    "urlCardPreviewLookupQuery": [
+      "hasHandle",
+      "query",
+      "screen_name"
+    ],
+    "useMatchedPostMetricsQuery": [
+      "from_time",
+      "to_time",
+      "granularity",
+      "id",
+      "timezone_offset",
+      "include_unique_users",
+      "include_impressions",
+      "include_total_posts"
+    ],
+    "usePaginatePostMetricsQuery": [
+      "id",
+      "from_time",
+      "to_time",
+      "cursor_to_time",
+      "timezone_offset",
+      "granularity",
+      "include_impressions",
+      "include_total_posts"
+    ],
+    "usePostCountQuery": [
+      "from_time",
+      "to_time",
+      "granularity",
+      "id",
+      "timezone_offset"
+    ],
+    "userExtendedProfileQuery": [
+      "screenName"
+    ],
+    "userHoverCardBodyQuery": [
+      "screenName",
+      "withUser"
+    ],
+    "userHoverCardCachedQuery": [
+      "screenName"
+    ],
+    "userListsQuery": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "verifiedAffiliatesQuery": [
+      "count"
+    ],
+    "verifiedFollowersQuery": [
+      "screenName",
+      "count",
+      "cursor"
+    ],
+    "verifiedInviteSearchQuery": [
+      "hasScreenName",
+      "query",
+      "screenName"
+    ],
+    "videoDetailsProviderMediaPostsQuery": [
+      "id",
+      "start_time_ms",
+      "end_time_ms",
+      "granularity"
+    ],
+    "videoDetailsProviderQuery": [
+      "id",
+      "start_time_ms",
+      "end_time_ms",
+      "granularity"
+    ],
+    "videoListProviderQuery": [
+      "cursor",
+      "limit",
+      "estimatedRevenueEnabled"
+    ],
+    "watchlistPickerQuery": [
+      "listId"
+    ]
+  }
+}
