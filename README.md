@@ -2,7 +2,7 @@
 
 **X-Intel** 是专为 **AI Agent 与开发者** 打造的**无界面静默后台（Headless）X.com (Twitter) 信息搜索、情报采集与本地 SQLite FTS5 知识库总控引擎**。
 
-传统 X 数据获取往往面临官方 API 昂贵、浏览器爬虫弹窗占资源且易触发前端水合阻塞、第三方公共接口频繁 500/503 限流等痛点。X-Intel 内置了基于 **X 2026 Web 原生纯 HTTP GraphQL 协议** 的自包含极速引擎（`x_graphql`）与 **6 大可插拔数据源智能路由**，在**不弹窗、不抢占桌面焦点、免配置 API Key 即可开箱运行**的前提下，通过标准 **Model Context Protocol (MCP · 双通道 `Stdio` + `Streamable HTTP`)**、**纯 JSON CLI** 与 **REST OpenAPI**，将全部 **24 个模块化情报工具** 与 **3 个结构化状态资源** 完整开放给本机及云端所有主流 AI 客户端。
+传统 X 数据获取往往面临官方 API 昂贵、浏览器爬虫弹窗占资源且易触发前端水合阻塞、第三方公共接口频繁 500/503 限流以及**静态关注名单导致严重信息茧房**等痛点。X-Intel (`v1.3.0`) 内置了基于 **X 2026 Web 原生纯 HTTP GraphQL 协议** 的自包含极速引擎（`x_graphql` + **Guest-First 自动省流网关**）、**六维反信息茧房全网破圈雷达（含海外开发者社群零配额 Demo 视频流）** 与 **6 大可插拔数据源智能路由**，在**不弹窗、不抢占桌面焦点、免配置 API Key 即可开箱运行**的前提下，通过标准 **Model Context Protocol (MCP · 双通道 `Stdio` + `Streamable HTTP`)**、**纯 JSON CLI** 与 **REST OpenAPI**，将全部 **31 个模块化情报工具** 与 **4 个结构化状态资源** 完整开放给本机及云端所有主流 AI 客户端。
 
 - **作者 X (Twitter)**：[@zhanx888](https://x.com/zhanx888)
 - **作者 Telegram**：[@zhanx888](https://t.me/zhanx888)
@@ -41,10 +41,18 @@ pip install -e .
 # 查看 6 大数据源健康状态、自动识别的系统代理与本地库统计
 python -m x_intel status
 
-# 免登录拉取博主档案 + 最新原创推文 / 历史最高赞爆款 / 精选高光深度翻页
+# 免登录拉取博主档案 + 最新原创推文 / 历史最高赞爆款 / 精选高光千条深度翻页
 python -m x_intel user zhanx888 --limit 10
 python -m x_intel user zhanx888 --sort-by-likes --limit 10
-python -m x_intel user elonmusk --tab highlights --limit 60
+python -m x_intel user elonmusk --tab highlights --limit 120 --sort-by-likes
+
+# 免登录查大 V 真实付费订阅粉丝人数 / 账号建号首推考古 / 批量数字 ID 反查
+python -m x_intel monetization elonmusk --json
+python -m x_intel archeology jack --json
+python -m x_intel batch-users 12,44196397,1605 --json
+
+# 免登录逛海外开发者社群（查看人数与版规 + 专门只捞带演示视频/截图的新作品）
+python -m x_intel community 1493446837214187523 --mode media --limit 15
 
 # 免登录用纯数字 User ID 反查博主完整档案
 python -m x_intel lookup-user 4398626122 --json
@@ -100,7 +108,15 @@ python -m x_intel serve --host 127.0.0.1 --port 18765
 
 ---
 
-## 全部 24 个模块化 MCP 工具与 3 个资源逐一详解
+## 全部 31 个模块化 MCP 工具与 4 个资源逐一详解
+
+### 零、六维反信息茧房 × 中国区/日本区双账号爆款选题雷达（4 个）
+| 工具名称 | 免 Cookie | 功能详解 |
+| :--- | :---: | :--- |
+| `x_radar_scan` | ✅（有兜底） | **六维反信息茧房爆款狩猎雷达**：同时执行 ① 零预设全网英/日/中高赞盲扫（抓关注名单外的野生黑马流量池）、② Quote 引用逆向溯源与高撬动比新流量池自动入库、③ 全球实时热榜与突发新模型代号挖掘、④ 硅谷核心主创+中日顶流括号暗桩彩蛋显微镜（抓 `(reset button)` 等剧透与免费额度/GitHub 首发）、⑤ 中⇄英⇄日跨区搬运饱和度检测、⑥ **零登录配额海外开发者社群（如 Build in Public）纯演示视频/热门新工具流**，直接输出中国号与日本号双语 Quote 切入方案（自动溯源最上游一手原帖链接 `upstream_original_url`）。 |
+| `x_discover_pools` | ✅（有兜底） | **未知野生流量池拓荒与晋升**：列出所有在固定名单外自动发现的高粉丝撬动比黑马账号（`list`）、按语种发起纯陌生人破圈探针（`probe`）、或一键将黑马转正加入长期 Watchlist（`promote` / `dismiss`）。 |
+| `x_arbitrage_check` | 需搜索源 | **中⇄英⇄日跨语种信息差蓝海验真器**：输入任意海外原帖 URL/ID 或新工具/新梗词，实时对比简中（`lang:zh`）与日推（`lang:ja`）的已有搬运帖与最高赞竞争态势，输出 0~100 蓝海指数与双号差异化打法。 |
+| `x_seed_packs` | ✅ | **五大精选情报种子包**：查看或一键挂载硅谷一手源、中国顶流、日本顶流、盲扫探针及海外开发者社群种子包进入监控清单。 |
 
 ### 一、全局状态、动态配置与多号池管理（2 个）
 | 工具名称 | 免 Cookie | 功能详解 |
@@ -115,12 +131,15 @@ python -m x_intel serve --host 127.0.0.1 --port 18765
 | `x_get_tweet` | ✅ | **单条推文 / 万字 X Article 抓取**：输入推文 URL 或纯数字 Tweet ID，纯 HTTP 秒级提取完整正文、X Article 专栏全文、作者信息、点赞/转发/回复/收藏/浏览量、4K 最高码率 MP4 视频与高清原图直链、展开外链、引用推文（Quote）及 Community Notes。 |
 | `x_get_thread` | ✅ | **完整长贴连载（Thread）+ 高赞评论区深挖**：输入任意推文 URL 或数字 ID，自动按时间正序串起同作者的完整 Thread 连载，并按点赞热度提取评论区高赞回复，支持 `export_markdown=true` 一键落盘归档。 |
 
-### 三、博主检索、数字 ID 反查、分栏时间线与社交关系（5 个）
+### 三、博主检索、付费真粉透视、账号考古、分栏时间线与社交关系（8 个）
 | 工具名称 | 免 Cookie | 功能详解 |
 | :--- | :---: | :--- |
-| `x_lookup_user` | ✅ | **账号与纯数字 User ID 双向精确查询**：支持传入 `@username`、主页链接或**纯数字 `user_id`（如 `4398626122`）**，免登录纯 HTTP 秒级返回昵称、简介、粉丝数、关注数、总发帖数、认证类型、锁推状态（`protected`）、注册时间与头像横幅。 |
+| `x_lookup_user` | ✅ | **账号与纯数字 User ID 双向精确查询**：支持传入 `@username`、主页链接或**纯数字 `user_id`（如 `4398626122`）**，免登录秒级返回完整资料，可选 `include_monetization=true` 同步透视付费订阅粉丝数。 |
+| `x_batch_users` | ✅ | **免登录批量数字 User ID 反查（v1.3.0 新增）**：单次请求免登录批量反查多达百个纯数字 `user_ids` 的博主账号档案（零采集号配额消耗）。 |
+| `x_creator_monetization` | ✅ | **创作者真假变现力透视（v1.3.0 新增）**：免登录直接查出任意大 V 拥有多少**真实掏钱的付费订阅粉丝（`subscriber_count`）**、付费专属帖数与每万粉付费转化率，一眼识别刷数据水号与真赚钱大佬。 |
+| `x_account_archeology` | ✅（登录更准） | **账号考古与人生第一条推文挖掘机（v1.3.0 新增）**：精确到毫秒提取建号时间，结合登录态建号时间窗极速狙击与免登录高光触底深翻双引擎，秒级挖出博主人生第一条推文并自动鉴定清帖/买来改名的假老号。 |
 | `x_search_users` | ✅（有兜底） | **按领域关键词或昵称搜博主**：登录态并发调用 X 原生 `People` 搜索与 `Typeahead` 实时联想；免登录态自动通过精确账号探测 + 热门话题推文作者聚合发现相关领域活跃大 V 并按粉丝量排序。 |
-| `x_user_timeline` | ✅ | **博主多维分栏时间线**：支持传 `@username` 或纯数字 `user_id`，支持 `sort_by_likes=true` 一键按点赞热度提取历史爆款，支持 `tab` 切换 `tweets`（全部）、`originals`（纯原创主贴，**免登录多路智能聚合**）、`highlights`（置顶精选高光代表作，**免登录支持 `cursor_type` 深度连续翻页**）、`articles`（长文专栏）、`photos`（图片）、`videos`（视频）。 |
+| `x_user_timeline` | ✅ | **博主多维分栏时间线（v1.3.0 千条免登录深翻加固）**：支持 `tab` 切换 `tweets`、`originals`、`highlights`（**已修复服务端 `sortByMostLiked` 吞游标问题，免登录零配额支持一口气深翻 1,000+ 条历史高光爆款并在本地按热度重排**）、`articles`、`photos`、`videos`。 |
 | `x_followers` | 需 Cookie | 拉取指定博主的粉丝列表（返回结构化 `users[]` 画像数组与下一页分页 `cursors`，自动存入本地博主库）。 |
 | `x_following` | 需 Cookie | 拉取指定博主的关注列表（返回结构化 `users[]` 画像数组与下一页分页 `cursors`，自动存入本地博主库）。 |
 
@@ -130,7 +149,7 @@ python -m x_intel serve --host 127.0.0.1 --port 18765
 | `x_trending` | ✅ | **免登录全球实时热榜**：直连 `GlobalTrending*LoggedOut` 原生接口，无需登录即可一键拉取 X 当下全球实时热议爆款推文并自动打标入库。 |
 | `x_explore` | 需 Cookie | 获取登录账号的个性化 Explore 探索页趋势与推荐流。 |
 | `x_list_tweets` | 需 Cookie/API | 输入 X List 链接或纯数字 List ID，拉取行业精选列表的最新推文流并自动归档。 |
-| `x_community_tweets` | ✅ | **免登录公开社群采集**：输入 X Community 链接或纯数字社群 ID，免登录直接拉取公开社群内的最新讨论帖。 |
+| `x_community_tweets` | ✅ | **免登录公开社群深度寻宝（v1.3.0 升级）**：同步提取社群人数、主题与发帖版规（`rules`），支持切换 `mode="media"`（专门只捞带演示视频/动图的一手新工具）、`"ranked"`（社群热门排行流）与 `"latest"`（最新流）。 |
 
 ### 五、个人时间线、书签收藏、点赞、通知与通用底层查询（5 个）
 | 工具名称 | 免 Cookie | 功能详解 |
@@ -150,10 +169,11 @@ python -m x_intel serve --host 127.0.0.1 --port 18765
 | `x_kb_annotate` | ✅ | 为本地知识库中的重点推文追加自定义分类标签或 AI 研判笔记，持续构建结构化私人情报库。 |
 | `x_export_digest` | ✅ | 按筛选条件将知识库推文聚合导出为排版清晰的 Markdown 情报简报文件（`data/exports/*.md`）；若配置了 OpenAI 兼容 LLM 接口，还可开启 `use_llm=true` 自动提炼中文核心趋势摘要。 |
 
-### 七、3 个只读 MCP 结构化资源（Resources）
+### 七、4 个只读 MCP 结构化资源（Resources）
 - `xintel://status`：数据源健康状态、代理配置与知识库实时统计快照。
 - `xintel://watchlist`：当前持久化的全部博主 / List / 关键词监控清单。
 - `xintel://recent-tweets`：本地知识库最新入库的 25 条推文快照。
+- `xintel://discovered-pools`：反信息茧房引擎在固定名单外自动捕获的高撬动比野生流量池清单。
 
 ---
 
@@ -196,7 +216,7 @@ x-intel/
 │   ├── storage.py                  # SQLite WAL + FTS5 中英文混合全文检索与互动历史知识库
 │   ├── digest.py                   # Markdown 研究简报生成器与可选 OpenAI 兼容 LLM 总结器
 │   ├── service.py                  # 统一业务编排层
-│   ├── mcp_server.py               # 标准 UTF-8 Stdio MCP Server（24 个工具 + 3 个资源）
+│   ├── mcp_server.py               # 标准 UTF-8 Stdio MCP Server（31 个工具 + 4 个资源）
 │   ├── api_server.py               # Streamable HTTP MCP (/mcp) + Headless REST OpenAPI + 定时同步服务
 │   ├── client_installer.py         # 17 款主流 AI 客户端自动识别、备份与无损配置注入器
 │   ├── refresh_ops.py              # 在线 GraphQL queryId 与 txid 种子热更新模块
