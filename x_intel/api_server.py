@@ -110,7 +110,8 @@ def create_app(data_dir: Optional[str] = None) -> FastAPI:
     async def user_timeline(
         username: str,
         tab: str = "tweets",
-        limit: int = Query(default=20, ge=1, le=100),
+        limit: int = Query(default=20, ge=1, le=500),
+        sort_by_likes: bool = False,
         include_replies: bool = False,
         provider: str = "auto",
         save: bool = True,
@@ -120,6 +121,7 @@ def create_app(data_dir: Optional[str] = None) -> FastAPI:
                 username,
                 tab=tab,
                 limit=limit,
+                sort_by_likes=sort_by_likes,
                 include_replies=include_replies,
                 provider=provider,
                 save=save,

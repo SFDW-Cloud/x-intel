@@ -546,6 +546,124 @@ def extract_tweets_ordered(data: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+_NEXT_DATA_RE = re.compile(r'<script[^>]+id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL)
+
+
+def parse_syndication_timeline_html(html_text: str, fallback_handle: str = "") -> list[dict[str, Any]]:
+    """Parse `syndication.twitter.com/srv/timeline-profile/screen-name/<h>?dnt=true&lang=en` HTML into normalized tweet dicts."""
+    if not html_text:
+        return []
+    m = _NEXT_DATA_RE.search(html_text)
+    if not m:
+        return []
+    try:
+        payload = json.loads(m.group(1))
+    except Exception:
+        return []
+
+    entries = (
+        (((payload.get("props") or {}).get("pageProps") or {}).get("timeline") or {}).get("entries")
+        or []
+    )
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("type") != "tweet":
+            continue
+        tw = ((entry.get("content") or {}).get("tweet")) if isinstance(entry.get("content"), dict) else None
+        if not isinstance(tw, dict):
+            continue
+        tid = str(tw.get("id_str") or tw.get("id") or "").strip()
+        if not tid.isdigit() or tid in seen:
+            continue
+
+        u = tw.get("user") if isinstance(tw.get("user"), dict) else {}
+        uname = str(u.get("screen_name") or fallback_handle or "").strip()
+        created_iso, created_ts = normalize_datetime(tw.get("created_at"))
+        text = str(tw.get("full_text") or tw.get("text") or "").strip()
+
+        ents = tw.get("entities") if isinstance(tw.get("entities"), dict) else {}
+        hashtags = [str(h["text"]) for h in (ents.get("hashtags") or []) if isinstance(h, dict) and h.get("text")]
+        mentions = [
+            str(um["screen_name"])
+            for um in (ents.get("user_mentions") or [])
+            if isinstance(um, dict) and um.get("screen_name")
+        ]
+        urls: list[str] = []
+        for uo in ents.get("urls") or []:
+            if isinstance(uo, dict):
+                eu = str(uo.get("expanded_url") or uo.get("url") or "").strip()
+                tu = str(uo.get("url") or "").strip()
+                if eu:
+                    urls.append(eu)
+                    if tu and tu in text:
+                        text = text.replace(tu, eu)
+
+        media = _extract_media_list(
+            {"media_entities2": tw.get("mediaDetails")} if isinstance(tw.get("mediaDetails"), list) else {},
+            tw,
+        )
+
+        reply_to_id = str(tw.get("in_reply_to_status_id_str") or "").strip()
+        reply_to_user = str(tw.get("in_reply_to_screen_name") or "").strip()
+        quoted_raw = tw.get("quoted_tweet")
+        quoted_obj: Optional[dict[str, Any]] = None
+        if isinstance(quoted_raw, dict) and (quoted_raw.get("id_str") or quoted_raw.get("id")):
+            q_tid = str(quoted_raw.get("id_str") or quoted_raw.get("id"))
+            q_u = quoted_raw.get("user") if isinstance(quoted_raw.get("user"), dict) else {}
+            q_handle = str(q_u.get("screen_name") or "")
+            quoted_obj = {
+                "tweet_id": q_tid,
+                "author_username": q_handle,
+                "author_name": str(q_u.get("name") or q_handle),
+                "text": str(quoted_raw.get("full_text") or quoted_raw.get("text") or ""),
+                "url": f"https://x.com/{q_handle or 'i'}/status/{q_tid}",
+                "likes": int(quoted_raw.get("favorite_count") or 0),
+            }
+
+        seen.add(tid)
+        out.append(
+            {
+                "tweet_id": tid,
+                "url": f"https://x.com/{uname or 'i'}/status/{tid}",
+                "text": text,
+                "author_username": uname,
+                "author_name": str(u.get("name") or uname),
+                "author_id": str(u.get("id_str") or u.get("id") or ""),
+                "author_followers": int(u.get("followers_count") or 0),
+                "author_verified": bool(u.get("is_blue_verified") or u.get("verified")),
+                "author_avatar": str(u.get("profile_image_url_https") or ""),
+                "created_at": created_iso,
+                "created_timestamp": created_ts,
+                "lang": str(tw.get("lang") or ""),
+                "conversation_id": str(tw.get("conversation_id_str") or tid),
+                "in_reply_to_tweet_id": reply_to_id,
+                "in_reply_to_username": reply_to_user,
+                "is_retweet": text.startswith("RT @"),
+                "is_quote": bool(quoted_obj),
+                "is_reply": bool(reply_to_id),
+                "is_article": False,
+                "article_title": "",
+                "metrics": {
+                    "likes": int(tw.get("favorite_count") or 0),
+                    "retweets": int(tw.get("retweet_count") or 0),
+                    "replies": int(tw.get("reply_count") or 0),
+                    "quotes": int(tw.get("quote_count") or 0),
+                    "bookmarks": int(tw.get("bookmark_count") or 0),
+                    "views": None,
+                },
+                "hashtags": list(dict.fromkeys(hashtags)),
+                "mentions": list(dict.fromkeys(mentions)),
+                "urls": list(dict.fromkeys(urls)),
+                "media": media,
+                "quoted_tweet": quoted_obj,
+                "community_note": None,
+            }
+        )
+    return out
+
+
 def extract_users_ordered(data: dict[str, Any]) -> list[dict[str, Any]]:
     """Extract ordered User profiles from People search, Followers/Following, or Retweeters timelines."""
     out: list[dict[str, Any]] = []
@@ -879,9 +997,13 @@ class XGraphQLClient:
 
         client = self._client()
         resp: Optional[httpx.Response] = None
-        max_attempts = max(3, min(len(self._accounts) + 1, 6)) if use_auth else 3
+        max_attempts = max(3, min(len(self._accounts) + 1, 6)) if use_auth else 4
         for attempt in range(max_attempts):
             resp = await client.get(url, headers=headers)
+            # Guest-mode 401/403/429 are scoped per guest_token (not per IP): rotate guest_token immediately with zero sleep!
+            if not use_auth and resp.status_code in {401, 403, 429} and attempt < max_attempts - 1:
+                headers["x-guest-token"] = await self.get_guest_token(refresh=True)
+                continue
             if resp.status_code == 429 and use_auth and active_acc and len(self._accounts) > 1 and attempt < max_attempts - 1:
                 # Cool down rate-limited account for 15 minutes and immediately fail over to next account in pool
                 self._cooldown_until[active_acc["auth_token"]] = time.time() + 900.0
@@ -893,10 +1015,6 @@ class XGraphQLClient:
                     continue
             if resp.status_code in {429, 502, 503, 504} and attempt < 2:
                 await asyncio.sleep(1.2 * (2**attempt))
-                continue
-            # Auto-refresh expired guest token
-            if not use_auth and resp.status_code in {401, 403} and attempt == 0:
-                headers["x-guest-token"] = await self.get_guest_token(refresh=True)
                 continue
             # On-demand txid retry when logged-in request gets empty 404 without txid
             if (
@@ -932,14 +1050,15 @@ class XGraphQLClient:
         extractor: Callable[[dict[str, Any]], list[dict[str, Any]]],
         id_key: str,
         limit: int,
-        max_pages: int = 8,
+        max_pages: Optional[int] = None,
     ) -> tuple[list[dict[str, Any]], dict[str, str]]:
         collected: list[dict[str, Any]] = []
         seen: set[str] = set()
         cursor: Optional[str] = None
         last_cursors: dict[str, str] = {}
+        effective_max_pages = max_pages if max_pages is not None else max(8, (limit + 14) // 15 + 2)
 
-        for _ in range(max_pages):
+        for _ in range(effective_max_pages):
             if len(collected) >= limit:
                 break
             data = await fetch_page(cursor)
@@ -1113,6 +1232,24 @@ class XGraphQLClient:
                 topics.append(d["topic"])
         return {"users": users, "topics": topics}
 
+    async def fetch_syndication_timeline(self, screen_name: str, *, timeout_s: float = 3.5) -> list[dict[str, Any]]:
+        """Best-effort guest fallback to `syndication.twitter.com` (~101 high-engagement cached tweets when CDN hits; silent `[]` on 429)."""
+        clean = screen_name.lstrip("@").strip()
+        if not clean:
+            return []
+        url = f"https://syndication.twitter.com/srv/timeline-profile/screen-name/{urllib.parse.quote(clean)}?dnt=true&lang=en"
+        try:
+            resp = await self._client().get(
+                url,
+                headers={"accept": "text/html,application/xhtml+xml,*/*", "referer": "https://x.com/"},
+                timeout=timeout_s,
+            )
+            if resp.status_code != 200:
+                return []
+            return parse_syndication_timeline_html(resp.text, fallback_handle=clean)
+        except Exception:
+            return []
+
     async def get_user_timeline(
         self,
         screen_name: str,
@@ -1123,7 +1260,7 @@ class XGraphQLClient:
     ) -> list[dict[str, Any]]:
         clean = screen_name.lstrip("@").strip()
         # Note: In guest (no-cookie) mode, `UserTweets` returns an empty shell, whereas
-        # `UserOriginalsTimeline` and `UserHighlightsTweets` return full live timelines!
+        # `UserOriginalsTimeline` (latest & most-liked) and `UserHighlightsTweets` (with deep Bottom cursor!) work natively!
         effective_tab = tab
         if not self.is_authenticated and tab == "tweets":
             effective_tab = "originals"
@@ -1140,21 +1277,89 @@ class XGraphQLClient:
         needs_auth = op in {"UserArticlesTweets"}
         info = self.ops.get(op) or {}
 
-        def _vars(cur: Optional[str]) -> dict[str, Any]:
-            v: dict[str, Any] = {k: True for k in info.get("pv", [])}
+        def _vars_for(target_op: str, cur: Optional[str], most_liked: bool) -> dict[str, Any]:
+            op_info = self.ops.get(target_op) or {}
+            v: dict[str, Any] = {k: True for k in op_info.get("pv", [])}
             v["__relay_internal__pv__xclientsfeaturesappviewerisloggedinrelayprovider"] = self.is_authenticated
             v.update({"screenName": clean, "count": min(40, max(20, limit)), "cursor": cur})
-            if op in {"UserTweets", "UserOriginalsTimeline", "UserHighlightsTweets"}:
-                v["sortByMostLiked"] = sort_by_most_liked
+            if target_op in {"UserTweets", "UserOriginalsTimeline", "UserHighlightsTweets"}:
+                v["sortByMostLiked"] = most_liked
             return v
 
         tweets, _ = await self._paginate_items(
-            lambda cur: self.call(op, _vars(cur), require_auth=needs_auth),
+            lambda cur: self.call(op, _vars_for(op, cur, sort_by_most_liked), require_auth=needs_auth),
             extract_tweets_ordered,
             "tweet_id",
             limit=limit,
         )
-        return tweets
+
+        # In guest mode, `UserOriginalsTimeline` does not emit a Bottom cursor (capped at ~4 posts per sort order).
+        # When caller asks for more than what single-shot `UserOriginalsTimeline` returned, enrich concurrently with
+        # the complementary sort order, `UserHighlightsTweets`, and `syndication` cached ~101 high-engagement posts!
+        if not self.is_authenticated and effective_tab == "originals" and len(tweets) < limit and limit > 4:
+            extra_tasks: list[Any] = [
+                self._paginate_items(
+                    lambda cur: self.call(
+                        "UserOriginalsTimeline",
+                        _vars_for("UserOriginalsTimeline", cur, not sort_by_most_liked),
+                    ),
+                    extract_tweets_ordered,
+                    "tweet_id",
+                    limit=min(limit, 20),
+                    max_pages=1,
+                ),
+                self.fetch_syndication_timeline(clean),
+            ]
+            if tab == "tweets" or sort_by_most_liked:
+                extra_tasks.append(
+                    self._paginate_items(
+                        lambda cur: self.call(
+                            "UserHighlightsTweets",
+                            _vars_for("UserHighlightsTweets", cur, sort_by_most_liked),
+                        ),
+                        extract_tweets_ordered,
+                        "tweet_id",
+                        limit=min(limit, 40),
+                    )
+                )
+
+            results = await asyncio.gather(*extra_tasks, return_exceptions=True)
+            seen_ids = {str(t.get("tweet_id")) for t in tweets}
+            supplements: list[dict[str, Any]] = []
+            for res in results:
+                if isinstance(res, Exception):
+                    continue
+                batch = res[0] if isinstance(res, tuple) else res
+                if isinstance(batch, list):
+                    for item in batch:
+                        tid = str(item.get("tweet_id") or "")
+                        if tid and tid not in seen_ids:
+                            seen_ids.add(tid)
+                            supplements.append(item)
+
+            if supplements:
+                if sort_by_most_liked:
+                    combined = tweets + supplements
+                    combined.sort(
+                        key=lambda x: (
+                            int((x.get("metrics") or {}).get("likes") or 0),
+                            int((x.get("metrics") or {}).get("views") or 0),
+                            int(x.get("created_timestamp") or 0),
+                        ),
+                        reverse=True,
+                    )
+                    tweets = combined
+                else:
+                    supplements.sort(
+                        key=lambda x: (
+                            int(x.get("created_timestamp") or 0),
+                            int(x["tweet_id"]) if str(x.get("tweet_id", "")).isdigit() else 0,
+                        ),
+                        reverse=True,
+                    )
+                    tweets = tweets + supplements
+
+        return tweets[:limit]
 
     async def get_list_info(self, list_id: str) -> Optional[dict[str, Any]]:
         data = await self.call("ListByIdQuery", {"listId": str(list_id).strip()}, require_auth=True)

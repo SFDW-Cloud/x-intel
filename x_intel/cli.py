@@ -105,6 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
     pu.add_argument("username", help="博主用户名、主页链接或纯数字 user_id")
     pu.add_argument("--tab", choices=["tweets", "originals", "highlights", "articles", "photos", "videos"], default="tweets")
     pu.add_argument("--limit", type=int, default=20)
+    pu.add_argument("--sort-by-likes", action="store_true", help="按最高点赞热度提取博主爆款代表作")
     pu.add_argument("--replies", action="store_true", help="包含回复")
     pu.add_argument("--provider", default="auto")
     pu.add_argument("--tags", default="")
@@ -315,6 +316,7 @@ async def _run(args: argparse.Namespace) -> int:
             limit=args.limit,
             include_replies=args.replies,
             tab=args.tab,
+            sort_by_likes=args.sort_by_likes,
             provider=args.provider,
             save=not args.no_save,
             tags=_split_csv(args.tags),

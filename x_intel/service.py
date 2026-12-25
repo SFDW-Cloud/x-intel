@@ -135,6 +135,7 @@ class IntelService:
         limit: int = 20,
         include_replies: bool = False,
         tab: str = "tweets",
+        sort_by_likes: bool = False,
         provider: str = "auto",
         save: bool = True,
         tags: Optional[list[str]] = None,
@@ -152,12 +153,13 @@ class IntelService:
         started = utc_now_iso()
         try:
             gql_prov = self.router.graphql_provider()
-            if tab != "tweets" and (provider in {"auto", "x_graphql"}):
+            if (tab != "tweets" or sort_by_likes) and (provider in {"auto", "x_graphql"}):
                 profile, tweets = await gql_prov.get_user_tweets(
                     handle,
                     limit=limit,
                     include_replies=include_replies,
                     tab=tab,
+                    sort_by_likes=sort_by_likes,
                 )
                 provider_used = gql_prov.name
                 chain = [gql_prov.name]
