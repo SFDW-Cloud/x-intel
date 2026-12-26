@@ -221,19 +221,41 @@ def test_fastapi_and_streamable_http_mcp() -> None:
             assert notif_r.status_code == 202
 
             tools_r = client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-            assert len(tools_r.json()["result"]["tools"]) == 31
-            print("[PASS] fastapi_and_streamable_http_mcp (31 tools over HTTP /mcp)")
+            assert len(tools_r.json()["result"]["tools"]) == 34
+            print("[PASS] fastapi_and_streamable_http_mcp (34 tools over HTTP /mcp)")
 
 
 async def test_bundled_txid_and_live_graphql() -> None:
+    import base64
+    import hashlib
+    from x_intel.txid_pure import PyTxIdEngine
+
+    py_engine = PyTxIdEngine()
+    t_py0 = time.perf_counter()
+    for _ in range(100):
+        py_tx = py_engine.generate("/i/api/graphql/Rmw8uYjnKGzhFtcqQVlvRQ/TweetResultByRestId", "GET")
+    py_ms = ((time.perf_counter() - t_py0) * 1000.0) / 100.0
+    assert py_tx and len(py_tx) == 94
+
     daemon = TxIdDaemon()
     try:
-        tx1 = await daemon.generate("/i/api/graphql/Rmw8uYjnKGzhFtcqQVlvRQ/TweetResultByRestId", "GET")
+        test_path = "/i/api/graphql/Rmw8uYjnKGzhFtcqQVlvRQ/TweetResultByRestId"
+        tx1 = await daemon.generate(test_path, "GET")
         t0 = time.perf_counter()
         tx2 = await daemon.generate("/i/api/graphql/wpr2r_G_rNu2D8tj6_LEnA/SearchByRawQuery", "GET")
         ms = (time.perf_counter() - t0) * 1000.0
         assert tx1 and len(tx1) == 94 and tx2 and len(tx2) == 94
-        print(f"[PASS] bundled TxIdDaemon: len=94, warm={ms:.2f}ms")
+
+        # Byte-for-byte SHA-256 verification between official ca0cb9d7eb5e3.js daemon and pure-Python PyTxIdEngine!
+        raw_js = base64.b64decode(tx1 + "=" * (-len(tx1) % 4))
+        rnd = raw_js[0]
+        unxored = bytes(b ^ rnd for b in raw_js[1:])
+        kb_len = len(py_engine.key_bytes)
+        t_val = int.from_bytes(unxored[kb_len : kb_len + 4], "little")
+        official_h16 = unxored[kb_len + 4 : kb_len + 20].hex()
+        py_h16 = hashlib.sha256(f"GET!{test_path}!{t_val}{py_engine.keyword}{py_engine.animation_key}".encode()).digest()[:16].hex()
+        assert py_h16 == official_h16, f"PyTxIdEngine hash mismatch: {py_h16} != {official_h16}"
+        print(f"[PASS] PyTxIdEngine byte-for-byte SHA256 match! pure_python={py_ms:.4f}ms/call vs node_daemon={ms:.2f}ms")
     finally:
         await daemon.close()
 
@@ -267,10 +289,17 @@ async def test_bundled_txid_and_live_graphql() -> None:
         assert arch["earliest_tweet"]["tweet_id"] == "20"
         assert arch["exact_first_tweet_verified"] is True
 
+        # v1.4.0 live verification: Guest TickerPostsQuery People/Lists + Hourly Impression Velocity
+        assert ut["tweets"][0].get("velocity") and ut["tweets"][0]["velocity"].get("views_per_hour") is not None
+        su = await svc.search_users("OpenAI", limit=6)
+        assert su["count"] >= 3
+        sl = await svc.search_lists("AI", limit=6)
+        assert sl["count"] >= 3 and sl["lists"][0]["list_id"].isdigit()
+
         print(
-            f"[PASS] live bundled x_graphql v1.3.0: @OpenAI={lu['profile']['followers_count']} followers, "
-            f"@elonmusk paid_subs={mo['subscriber_count']} & highlights={hl['count']}, "
-            f"community_media={cm['count']} ({cm['community_info']['name']}), @jack first_tweet=#{arch['earliest_tweet']['tweet_id']}"
+            f"[PASS] live bundled x_graphql v1.4.0: @OpenAI={lu['profile']['followers_count']} followers, "
+            f"guest_people_search={su['count']}, guest_lists_search={sl['count']}, "
+            f"@zhanx888 pace='{ut['tweets'][0]['velocity']['pace_badge']}'"
         )
 
 
@@ -300,7 +329,7 @@ def test_mcp_stdio_24_tools_e2e() -> None:
             assert rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})["result"]["serverInfo"]["name"] == "x-intel"
             tools = rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
             tool_names = {t["name"] for t in tools}
-            assert len(tools) == 31
+            assert len(tools) == 34
             assert {
                 "x_radar_scan",
                 "x_discover_pools",
@@ -309,8 +338,11 @@ def test_mcp_stdio_24_tools_e2e() -> None:
                 "x_batch_users",
                 "x_creator_monetization",
                 "x_account_archeology",
+                "x_search_lists",
+                "x_reply_radar",
+                "x_growth_cockpit",
             }.issubset(tool_names)
-            print(f"[PASS] mcp_stdio_31_tools_e2e: {len(tools)} tools verified over stdio")
+            print(f"[PASS] mcp_stdio_34_tools_e2e: {len(tools)} tools verified over stdio")
         finally:
             proc.terminate()
             proc.wait(timeout=5)
