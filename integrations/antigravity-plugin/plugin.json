@@ -1,12 +1,12 @@
 {
   "name": "x-intel",
-  "displayName": "X-Intel (X.com AI 情报采集)",
-  "version": "1.3.0",
-  "description": "Headless AI-native X.com (Twitter) intelligence, 6-layer anti-bubble viral radar (with Guest-First quota saving & community demo media stream), creator paid-subscriber inspection, account archeology, and CN/JP cross-lingual arbitrage engine via MCP.",
+  "displayName": "X-Intel (X.com AI Intelligence & Blue-V Growth Engine)",
+  "version": "1.4.0",
+  "description": "Headless AI-native X.com intelligence, pure-Python 0.006ms txid, guest People/Lists search, hourly impression velocity & 🎯 reply radar, Blue-V 5M growth cockpit, and CN/JP anti-bubble arbitrage via MCP.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "跑一遍破圈爆款雷达，看看今天有哪些海外一手新工具和中日蓝海选题",
-    "扒一下对标博主的付费订阅真粉数量、建号首推考古以及历史高赞爆款",
-    "去 Build in Public 社群捞一波带演示视频的一手新项目原帖"
+    "用 x_reply_radar 扫一下简中/硅谷大 V 刚发出的高流速新帖，找出最值得抢前排神评的机会",
+    "用 x_growth_cockpit 给 @zhanx888 做一次蓝 V 每小时曝光复盘、5M 进度推算与双向互动关系透视",
+    "开启 x_radar_scan 六维破圈雷达，挖掘中日双账号跨语种蓝海爆款选题并附上最上游原帖链接"
   ]
 }
