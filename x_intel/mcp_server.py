@@ -615,6 +615,86 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "x_search_lists",
+        "description": (
+            "免登录按关键词搜索公开 X 行业列表（基于最新逆向的 TickerPostsQuery product='Lists' 免登录可翻页管道），"
+            "返回列表 ID、名称、成员数（member_count）、关注人数（subscriber_count）、创建者与直达链接，零消耗登录号配额。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "搜索列表的领域关键词，如 'AI'、'MCP'、'Claude'、'Crypto'"},
+                "limit": {"type": "integer", "default": 20, "minimum": 1, "maximum": 100},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "x_reply_radar",
+        "description": (
+            "🎯 蓝 V 抢前排神评与实时每小时曝光流速雷达（融合 x-blue-growth 核心模型）：免登录并发扫描对标大 V / 种子包 / 公开社群 / 全球热榜刚发出的新帖，"
+            "实时测算每小时曝光（views_per_hour）、每分钟曝光（views_per_minute）、五档热度（🌱萌芽/🍃起风/🌊涌浪/🔥沸腾/🌋喷发）、SQLite 二阶瞬时加速度"
+            "（📈加速起飞）与评论区前排空旷度，按『抢前排吸曝光性价比（0-100分）』排序输出当下最值得抢评的起飞热帖。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "accounts": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "可选：指定要盯防抢前排的博主 @username 列表（不传则自动使用 seed_pack）",
+                },
+                "seed_pack": {
+                    "type": "string",
+                    "enum": ["cn_ai_benchmarks", "jp_ai_benchmarks", "global_ai_insiders", ""],
+                    "default": "cn_ai_benchmarks",
+                    "description": "内置种子包（简中顶流 cn_ai_benchmarks / 日推顶流 jp_ai_benchmarks / 硅谷一手主创 global_ai_insiders）",
+                },
+                "include_trending": {"type": "boolean", "default": True, "description": "同时扫描全球实时热榜新起飞帖"},
+                "community_id": {"type": "string", "default": "", "description": "可选：同时扫描指定公开社群 ID（如 Build in Public '1493446837214187523'）"},
+                "query": {"type": "string", "default": "", "description": "可选：登录态下附加的实时关键词扫描"},
+                "window_minutes": {"type": "integer", "default": 180, "minimum": 10, "maximum": 1440, "description": "发帖时间窗口（分钟）"},
+                "min_followers": {"type": "integer", "default": 1000, "description": "作者最低粉丝数门槛"},
+                "max_existing_replies": {"type": "integer", "default": 80, "description": "现有评论数上限（越少前排越空旷）"},
+                "limit": {"type": "integer", "default": 20, "minimum": 1, "maximum": 60},
+                "save": {"type": "boolean", "default": True},
+            },
+        },
+    },
+    {
+        "name": "x_growth_cockpit",
+        "description": (
+            "📊 蓝 V 增长驾驶舱（融合 x-blue-growth 全套看板）：一键对任意账号输出 ①每小时曝光流速最高爆帖复盘榜（含相对平时中位曝光倍数）、"
+            "②蓝 V 创作者收益 500K / 5M（500万）曝光达标进度、日均流速与预计达标天数（eta_days）、③0-100 粉丝质量指数名片（13 大赛道识别 + 疑似互粉号鉴定）、"
+            "④『回我 X · 我回 Y』双向互动关系透视 Dashboard（自动识别双向奔赴互回好友、高频回我的铁粉与单向未回名单）。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "username_or_id": {"type": "string", "description": "目标 @username、主页 URL 或纯数字 user_id"},
+                "target_impressions": {
+                    "type": "integer",
+                    "default": 5000000,
+                    "description": "90 天目标曝光门槛（如 5000000 即 5M 创作者收益线，或 500000 即 500K 阶梯目标）",
+                },
+                "known_90d_impressions": {
+                    "type": "integer",
+                    "description": "可选：填入你在 X 后台看到的当前 90 天精确累计曝光数，用于精确计算剩余缺口与达标天数",
+                },
+                "sample_limit": {"type": "integer", "default": 80, "minimum": 10, "maximum": 400},
+                "scan_interaction_threads": {
+                    "type": "integer",
+                    "default": 6,
+                    "minimum": 0,
+                    "maximum": 12,
+                    "description": "免登录并发扫描最新多少条主贴的评论区来统计『谁常回我 / 双向互动』",
+                },
+                "save": {"type": "boolean", "default": True},
+            },
+            "required": ["username_or_id"],
+        },
+    },
 ]
 
 RESOURCES: list[dict[str, Any]] = [
@@ -923,6 +1003,36 @@ class StdioMCPServer:
             return svc.seed_packs(
                 action=str(args.get("action") or "list"),
                 packs=list(args["packs"]) if args.get("packs") else None,
+            )
+
+        if name == "x_search_lists":
+            return await svc.search_lists(
+                str(args["query"]),
+                limit=int(args.get("limit") or 20),
+            )
+
+        if name == "x_reply_radar":
+            return await svc.reply_radar(
+                accounts=list(args["accounts"]) if args.get("accounts") else None,
+                seed_pack=str(args.get("seed_pack") if args.get("seed_pack") is not None else "cn_ai_benchmarks"),
+                include_trending=bool(args.get("include_trending", True)),
+                community_id=str(args.get("community_id") or ""),
+                query=str(args.get("query") or ""),
+                window_minutes=int(args.get("window_minutes") or 180),
+                min_followers=int(args.get("min_followers") if args.get("min_followers") is not None else 1000),
+                max_existing_replies=int(args.get("max_existing_replies") if args.get("max_existing_replies") is not None else 80),
+                limit=int(args.get("limit") or 20),
+                save=bool(args.get("save", True)),
+            )
+
+        if name == "x_growth_cockpit":
+            return await svc.growth_cockpit(
+                str(args["username_or_id"]),
+                target_impressions=int(args.get("target_impressions") or 5_000_000),
+                known_90d_impressions=int(args["known_90d_impressions"]) if args.get("known_90d_impressions") is not None else None,
+                sample_limit=int(args.get("sample_limit") or 80),
+                scan_interaction_threads=int(args.get("scan_interaction_threads") if args.get("scan_interaction_threads") is not None else 6),
+                save=bool(args.get("save", True)),
             )
 
         raise ValueError(f"未知 MCP 工具: {name}")

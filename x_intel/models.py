@@ -85,12 +85,22 @@ class TweetRecord(BaseModel):
     collected_at: str = Field(default_factory=utc_now_iso)
     tags: list[str] = Field(default_factory=list)
     notes: str = ""
+    velocity: Optional[dict[str, Any]] = None
     raw: dict[str, Any] = Field(default_factory=dict)
 
     def compact_dict(self, include_raw: bool = False) -> dict[str, Any]:
         data = self.model_dump()
         if not include_raw:
             data.pop("raw", None)
+        if data.get("velocity") is None:
+            try:
+                from .growth_lens import compute_tweet_velocity
+
+                vel = compute_tweet_velocity(data)
+                if vel.get("available"):
+                    data["velocity"] = vel
+            except Exception:
+                pass
         return data
 
 

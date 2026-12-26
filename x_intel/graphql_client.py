@@ -220,6 +220,7 @@ GUEST_PREFERRED_OPS: set[str] = {
     "creatorSubscribeSlotQuery",
     "broadcastChatSessionSendersQuery",
     "tweetEditHistoryQuery",
+    "TickerPostsQuery",
 }
 
 
@@ -282,6 +283,8 @@ class TxIdDaemon:
         if sys_proxy and not env.get("HTTPS_PROXY") and not env.get("https_proxy"):
             env["HTTPS_PROXY"] = sys_proxy
             env["HTTP_PROXY"] = sys_proxy
+        env["NO_PROXY"] = "127.0.0.1,localhost"
+        env["no_proxy"] = "127.0.0.1,localhost"
         self._proc = await asyncio.create_subprocess_exec(
             "node",
             str(self.script_path),
@@ -891,6 +894,28 @@ def extract_lists(data: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(d, dict):
             continue
         lid = str(d.get("id_str") or d.get("rest_id") or "")
+        if d.get("__typename") == "List" and lid.isdigit():
+            # 2026 List node (`TickerPostsQuery` product="Lists"): counts live in prose context fields
+            if lid in seen:
+                continue
+            seen.add(lid)
+            owner_res = (((d.get("owner_results") or {}).get("result"))) or {}
+            owner = parse_user_node(owner_res) if isinstance(owner_res, dict) else None
+            mc = re.search(r"([\d,]+)\s+members", str(d.get("members_context") or ""))
+            fc = re.search(r"([\d,]+)\s+followers", str(d.get("followers_context") or ""))
+            out.append(
+                {
+                    "list_id": lid,
+                    "name": str(d.get("name") or ""),
+                    "description": str(d.get("description") or ""),
+                    "member_count": int(mc.group(1).replace(",", "")) if mc else 0,
+                    "subscriber_count": int(fc.group(1).replace(",", "")) if fc else 0,
+                    "mode": str(d.get("accessibility") or "Public"),
+                    "owner_username": (owner or {}).get("username", ""),
+                    "url": f"https://x.com/i/lists/{lid}",
+                }
+            )
+            continue
         if (d.get("__typename") == "TwitterList" or ("member_count" in d and "name" in d)) and lid.isdigit():
             if lid in seen:
                 continue
@@ -1054,6 +1079,7 @@ class XGraphQLClient:
 
         self._http: Optional[httpx.AsyncClient] = None
         self._http_loop: Optional[asyncio.AbstractEventLoop] = None
+        self._py_txid: Optional[Any] = None
         self._txid_daemon: Optional[TxIdDaemon] = None
         self._guest_token: Optional[str] = None
         self._guest_token_ts: float = 0.0
@@ -1256,15 +1282,31 @@ class XGraphQLClient:
             pass
         return tok
 
-    async def _get_txid(self, path: str) -> Optional[str]:
+    async def _get_txid(self, path: str, method: str = "GET") -> Optional[str]:
         if self.explicit_txid:
             return self.explicit_txid
+        # Priority 1: Pure-Python 0.006ms generator (zero Node/Chrome overhead, byte-verified against ca0cb9d7eb5e3.js)
+        try:
+            if self._py_txid is None:
+                from .txid_pure import PyTxIdEngine
+
+                seed_path = self.assets_dir / "txid_seed.html"
+                if not seed_path.is_file():
+                    seed_path = ASSETS_DIR / "txid_seed.html"
+                self._py_txid = PyTxIdEngine(seed_html_path=seed_path)
+            tx = self._py_txid.generate(path, method=method)
+            if tx:
+                return tx
+        except Exception:
+            self._py_txid = None
+
+        # Priority 2: Fallback to Node/Chrome headless daemon
         if self._txid_daemon is None:
             candidate = self.assets_dir / "make_txid.mjs"
             if not candidate.is_file():
                 candidate = self.assets_dir.parent / "tools" / "make_txid.mjs"
             self._txid_daemon = TxIdDaemon(candidate)
-        return await self._txid_daemon.generate(path, "GET")
+        return await self._txid_daemon.generate(path, method)
 
     async def call(
         self,
@@ -2050,25 +2092,60 @@ class XGraphQLClient:
         )
         return tweets
 
-    async def search_users(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
-        users, _ = await self._paginate_items(
-            lambda cur: self.call(
-                "SearchByRawQuery",
-                {
-                    "rawQuery": query,
-                    "product": "People",
-                    "querySource": "typed_query",
-                    "count": min(40, max(20, limit)),
-                    "cursor": cur,
-                    "withMediaGridTweet": False,
-                },
-                require_auth=True,
-            ),
-            extract_users_ordered,
-            "username",
-            limit=limit,
-        )
-        return users
+    async def search_users(self, query: str, *, limit: int = 20, force_guest: bool = False) -> list[dict[str, Any]]:
+        """Search creators by keyword/handle.
+
+        Guest-capable breakthrough (`TickerPostsQuery` product="People"): returns paginated User nodes
+        in Guest mode (0 cookie quota burned!). When authenticated and `force_guest=False`, merges
+        Guest `TickerPostsQuery` with `SearchByRawQuery` if guest results are fewer than `limit`.
+        """
+        users: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        if "TickerPostsQuery" in self.ops and (not self.is_authenticated or self.prefer_guest or force_guest):
+            try:
+                guest_batch, _ = await self._paginate_items(
+                    lambda cur: self.call(
+                        "TickerPostsQuery",
+                        {"rawQuery": query, "product": "People", "count": min(40, max(20, limit)), "cursor": cur},
+                        force_guest=True,
+                    ),
+                    extract_users_ordered,
+                    "username",
+                    limit=limit,
+                )
+                for u in guest_batch:
+                    key = str(u.get("username") or u.get("user_id") or "").lower()
+                    if key and key not in seen:
+                        seen.add(key)
+                        users.append(u)
+            except Exception:
+                if not self.is_authenticated or force_guest:
+                    raise
+
+        if len(users) < limit and self.is_authenticated and not force_guest:
+            auth_batch, _ = await self._paginate_items(
+                lambda cur: self.call(
+                    "SearchByRawQuery",
+                    {
+                        "rawQuery": query,
+                        "product": "People",
+                        "querySource": "typed_query",
+                        "count": min(40, max(20, limit)),
+                        "cursor": cur,
+                        "withMediaGridTweet": False,
+                    },
+                    require_auth=True,
+                ),
+                extract_users_ordered,
+                "username",
+                limit=limit,
+            )
+            for u in auth_batch:
+                key = str(u.get("username") or u.get("user_id") or "").lower()
+                if key and key not in seen:
+                    seen.add(key)
+                    users.append(u)
+        return users[:limit]
 
     async def typeahead(self, query: str) -> dict[str, Any]:
         data = await self.call(
@@ -2246,6 +2323,24 @@ class XGraphQLClient:
         return tweets
 
     async def search_lists(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
+        """Search public X Lists by keyword (works in zero-login Guest mode via `TickerPostsQuery` product="Lists"!)."""
+        if "TickerPostsQuery" in self.ops and (not self.is_authenticated or self.prefer_guest):
+            try:
+                lists, _ = await self._paginate_items(
+                    lambda cur: self.call(
+                        "TickerPostsQuery",
+                        {"rawQuery": query, "product": "Lists", "count": min(40, max(20, limit)), "cursor": cur},
+                        force_guest=True,
+                    ),
+                    extract_lists,
+                    "list_id",
+                    limit=limit,
+                )
+                if lists or not self.is_authenticated:
+                    return lists[:limit]
+            except Exception:
+                if not self.is_authenticated:
+                    raise
         data = await self.call(
             "listsSearchQuery",
             {"query": query, "count": min(40, max(20, limit)), "cursor": None},

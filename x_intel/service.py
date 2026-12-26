@@ -8,6 +8,13 @@ from typing import Any, Optional
 
 from .config import AppConfig, load_config, save_config_updates
 from .digest import render_thread_markdown, render_tweets_markdown, summarize_with_llm, write_export_markdown
+from .growth_lens import (
+    compute_account_quality_card,
+    compute_blue_v_progress,
+    compute_tweet_velocity,
+    compute_usual_views_median,
+    summarize_bidirectional_interactions,
+)
 from .models import SearchSpec, TweetRecord, WatchTarget, utc_now_iso
 from .providers.base import ProviderError
 from .providers.router import ProviderRouter
@@ -30,6 +37,38 @@ class IntelService:
         self.config = load_config(data_dir=self.data_dir)
         self.router.reload(self.config)
         return self.config
+
+    def _serialize_tweets(
+        self,
+        tweets: list[TweetRecord],
+        *,
+        same_author_usual: bool = False,
+        radar_window_minutes: float = 180.0,
+        radar_min_followers: int = 1000,
+    ) -> list[dict[str, Any]]:
+        """Serialize TweetRecords with hourly/minute velocity, SQLite 2nd-order acceleration & 🎯 reply radar."""
+        if not tweets:
+            return []
+        raw_dicts = [t.model_dump(exclude={"raw"}) for t in tweets]
+        histories = self.storage.get_metric_histories_batch([t.tweet_id for t in tweets if t.tweet_id])
+        usual_med: Optional[float] = None
+        if same_author_usual:
+            usual_info = compute_usual_views_median(raw_dicts)
+            usual_med = usual_info["median_views"] if usual_info else None
+
+        enriched: list[dict[str, Any]] = []
+        for d in raw_dicts:
+            tid = str(d.get("tweet_id") or "")
+            vel = compute_tweet_velocity(
+                d,
+                history=histories.get(tid),
+                usual_views_median=usual_med,
+                radar_window_minutes=radar_window_minutes,
+                radar_min_followers=radar_min_followers,
+            )
+            d["velocity"] = vel if vel.get("available") else d.get("velocity")
+            enriched.append(d)
+        return enriched
 
     def status(self) -> dict[str, Any]:
         return {
@@ -147,7 +186,7 @@ class IntelService:
                 "stored_new": new_cnt,
                 "stored_updated": upd_cnt,
                 "warnings": warnings,
-                "tweets": [t.compact_dict() for t in tweets],
+                "tweets": self._serialize_tweets(tweets),
             }
         except Exception as exc:
             self.storage.record_run(
@@ -232,18 +271,22 @@ class IntelService:
                 status="ok",
                 started_at=started,
             )
+            serialized_tweets = self._serialize_tweets(tweets, same_author_usual=True)
+            prof_dict = profile.model_dump(exclude={"raw"}) if profile else None
+            account_lens = compute_account_quality_card(prof_dict, serialized_tweets) if prof_dict else None
             return {
                 "ok": True,
                 "username": handle,
                 "tab": tab,
                 "provider_used": provider_used,
                 "fallback_chain": chain,
-                "profile": profile.model_dump(exclude={"raw"}) if profile else None,
+                "profile": prof_dict,
+                "account_lens": account_lens,
                 "count": len(tweets),
                 "stored_new": new_cnt,
                 "stored_updated": upd_cnt,
                 "warnings": warnings,
-                "tweets": [t.compact_dict() for t in tweets],
+                "tweets": serialized_tweets,
             }
         except Exception as exc:
             self.storage.record_run(
@@ -373,7 +416,7 @@ class IntelService:
         limit: int = 20,
         save: bool = True,
     ) -> dict[str, Any]:
-        """Search creator accounts by keyword, niche, or handle prefix (Auth People+Typeahead or Guest hybrid fallback)."""
+        """Search creator accounts by keyword, niche, or handle prefix (Guest `TickerPostsQuery` People + Auth `Typeahead`)."""
         q = (query or "").strip()
         if not q:
             raise ProviderError("搜索博主的关键词不能为空")
@@ -383,13 +426,14 @@ class IntelService:
         profiles = []
         provider_used = "x_graphql"
 
-        if gql.has_auth_cookies():
+        try:
             profiles = await gql.search_users_native(q, limit=limit)
-        else:
+        except Exception as exc:
+            warnings.append(f"原生 TickerPostsQuery/People 搜人降级: {exc}")
+
+        if not profiles:
             provider_used = "x_graphql+public"
             seen_handles: set[str] = set()
-
-            # 1. If query looks like a single handle/token, try direct guest lookup first
             cand_handle = parse_username(q)
             if cand_handle and " " not in cand_handle and len(cand_handle) <= 20:
                 try:
@@ -399,32 +443,18 @@ class IntelService:
                         profiles.append(exact)
                 except Exception:
                     pass
-
-            # 2. Discover active creators posting on this topic via public search + hydrate full profiles via guest GraphQL
             try:
                 pub_tweets = await self.router.get("public").search(
                     SearchSpec(query=q, limit=max(limit, 15), sort="top", provider="public")
                 )
-                candidate_handles: list[str] = []
                 for tw in pub_tweets:
-                    if tw.author_username and tw.author_username.lower() not in seen_handles:
+                    if tw.author_username and tw.author_username.lower() not in seen_handles and len(profiles) < limit:
                         seen_handles.add(tw.author_username.lower())
-                        candidate_handles.append(tw.author_username)
-                for h in candidate_handles[:limit]:
-                    try:
-                        p = await gql.get_user_profile(h)
+                        p = await gql.get_user_profile(tw.author_username)
                         if p:
                             profiles.append(p)
-                    except Exception:
-                        continue
             except Exception as exc:
                 warnings.append(f"公开索引发现博主部分受限: {exc}")
-
-            profiles.sort(key=lambda u: u.followers_count, reverse=True)
-            warnings.append(
-                "当前为免登录模式：已通过精确账号探测 + 话题热门推文作者聚合出相关博主档案；"
-                "配置 x_auth_token+x_ct0 后将自动切换为 X 原生 People + Typeahead 全站搜人接口。"
-            )
 
         if save:
             for p in profiles:
@@ -437,6 +467,31 @@ class IntelService:
             "count": len(profiles[:limit]),
             "warnings": warnings,
             "users": [p.model_dump(exclude={"raw"}) for p in profiles[:limit]],
+        }
+
+    async def search_lists(
+        self,
+        query: str,
+        *,
+        limit: int = 20,
+    ) -> dict[str, Any]:
+        """Search public X Lists by keyword (works in zero-login Guest mode via `TickerPostsQuery` product='Lists'!)."""
+        q = (query or "").strip()
+        if not q:
+            raise ProviderError("搜索 X List 的关键词不能为空")
+        gql = self.router.graphql_provider()
+        lists = await gql.search_lists_native(q, limit=limit)
+        lists_sorted = sorted(
+            lists,
+            key=lambda x: (int(x.get("subscriber_count") or 0), int(x.get("member_count") or 0)),
+            reverse=True,
+        )
+        return {
+            "ok": True,
+            "query": q,
+            "provider_used": gql.name,
+            "count": len(lists_sorted[:limit]),
+            "lists": lists_sorted[:limit],
         }
 
     async def trending(
@@ -1242,3 +1297,228 @@ class IntelService:
             }
 
         raise ProviderError(f"不支持的 seed_packs action: {action}")
+
+    # ==================== Fused X-Blue-Growth Velocity, Reply Radar & Cockpit ====================
+
+    async def reply_radar(
+        self,
+        *,
+        accounts: Optional[list[str]] = None,
+        seed_pack: str = "cn_ai_benchmarks",
+        include_trending: bool = True,
+        community_id: str = "",
+        query: str = "",
+        window_minutes: int = 180,
+        min_followers: int = 1000,
+        max_existing_replies: int = 80,
+        limit: int = 20,
+        save: bool = True,
+    ) -> dict[str, Any]:
+        """🎯 Front-row reply opportunity & live hourly impression velocity scanner (works in zero-login Guest mode!)."""
+        import asyncio
+
+        gql = self.router.graphql_provider()
+        target_handles: list[str] = []
+        if accounts:
+            target_handles.extend(parse_username(a) for a in accounts if parse_username(a))
+        elif seed_pack and seed_pack in SEED_PACKS:
+            target_handles.extend(
+                str(a["username"]) for a in (SEED_PACKS[seed_pack].get("accounts") or []) if a.get("username")
+            )
+        target_handles = list(dict.fromkeys(h for h in target_handles if h))
+
+        collected: list[TweetRecord] = []
+        seen_tids: set[str] = set()
+        sem = asyncio.Semaphore(5)
+
+        async def _pull_handle(h: str) -> list[TweetRecord]:
+            async with sem:
+                try:
+                    _, tws = await gql.get_user_tweets(h, limit=4, tab="originals")
+                    return tws
+                except Exception:
+                    return []
+
+        tasks: list[Any] = [_pull_handle(h) for h in target_handles[:24]]
+        if include_trending:
+            tasks.append(gql.get_trending(limit=20))
+        if community_id.strip():
+            tasks.append(gql.get_community_tweets(community_id.strip(), limit=20, mode="latest"))
+        if query.strip() and gql.has_auth_cookies():
+            tasks.append(
+                gql.search(
+                    SearchSpec(
+                        query=query.strip(),
+                        exclude_retweets=True,
+                        exclude_replies=True,
+                        sort="latest",
+                        limit=30,
+                    )
+                )
+            )
+
+        batches = await asyncio.gather(*tasks, return_exceptions=True)
+        for b in batches:
+            if isinstance(b, list):
+                for tw in b:
+                    if isinstance(tw, TweetRecord) and tw.tweet_id and tw.tweet_id not in seen_tids:
+                        seen_tids.add(tw.tweet_id)
+                        collected.append(tw)
+
+        if save and collected:
+            self.storage.upsert_tweets(collected, extra_tags=["radar:reply_radar"])
+
+        enriched = self._serialize_tweets(
+            collected,
+            radar_window_minutes=float(window_minutes),
+            radar_min_followers=int(min_followers),
+        )
+
+        candidates: list[dict[str, Any]] = []
+        for item in enriched:
+            if item.get("is_retweet") or item.get("is_reply"):
+                continue
+            vel = item.get("velocity") or {}
+            if not vel.get("available"):
+                continue
+            age_m = float(vel.get("age_minutes") or 999999.0)
+            reps = int((item.get("metrics") or {}).get("replies") or 0)
+            foll = int(item.get("author_followers") or 0)
+            if age_m <= window_minutes and foll >= min_followers and reps <= max_existing_replies:
+                candidates.append(item)
+
+        # If strict window yields few hits, also include fastest-flowing recent (<24h) non-reply posts sorted by radar score & vph
+        if len(candidates) < min(5, limit):
+            existing_ids = {c["tweet_id"] for c in candidates}
+            for item in enriched:
+                if item["tweet_id"] in existing_ids or item.get("is_retweet") or item.get("is_reply"):
+                    continue
+                vel = item.get("velocity") or {}
+                if vel.get("available") and vel.get("is_realtime_24h") and int(item.get("author_followers") or 0) >= min_followers:
+                    candidates.append(item)
+
+        candidates.sort(
+            key=lambda x: (
+                1 if ((x.get("velocity") or {}).get("reply_radar") or {}).get("hot") else 0,
+                int(((x.get("velocity") or {}).get("reply_radar") or {}).get("score") or 0),
+                float((x.get("velocity") or {}).get("views_per_hour") or 0.0),
+            ),
+            reverse=True,
+        )
+
+        hot_count = sum(1 for c in candidates[:limit] if ((c.get("velocity") or {}).get("reply_radar") or {}).get("hot"))
+        return {
+            "ok": True,
+            "scanned_accounts": len(target_handles[:24]),
+            "scanned_posts_total": len(collected),
+            "window_minutes": window_minutes,
+            "hot_opportunities_count": hot_count,
+            "count": len(candidates[:limit]),
+            "opportunities": candidates[:limit],
+        }
+
+    async def growth_cockpit(
+        self,
+        username_or_id: str,
+        *,
+        target_impressions: int = 5_000_000,
+        known_90d_impressions: Optional[int] = None,
+        sample_limit: int = 80,
+        scan_interaction_threads: int = 6,
+        save: bool = True,
+    ) -> dict[str, Any]:
+        """📊 All-in-one Blue-V Growth Cockpit: Hourly Velocity Review + 5M/500K ETA + 0-100 Quality Card + Bidirectional Interactions."""
+        import asyncio
+
+        cleaned = (username_or_id or "").strip()
+        if not cleaned:
+            raise ProviderError("请提供目标 @用户名、主页链接或纯数字 User ID")
+        gql = self.router.graphql_provider()
+        profile = await gql.get_user_profile(cleaned)
+        if not profile or not profile.username:
+            raise ProviderError(f"未找到用户: {username_or_id}")
+        handle = profile.username
+
+        # Pull merged originals + deep highlights in parallel for comprehensive impression & baseline sampling
+        orig_task = gql.get_user_tweets(handle, limit=min(sample_limit, 40), tab="originals")
+        hl_task = gql.get_user_tweets(handle, limit=max(sample_limit, 60), tab="highlights")
+        orig_res, hl_res = await asyncio.gather(orig_task, hl_task, return_exceptions=True)
+
+        merged_tweets: list[TweetRecord] = []
+        seen_ids: set[str] = set()
+        for res in (orig_res, hl_res):
+            if isinstance(res, tuple) and isinstance(res[1], list):
+                for tw in res[1]:
+                    if tw.tweet_id and tw.tweet_id not in seen_ids:
+                        seen_ids.add(tw.tweet_id)
+                        merged_tweets.append(tw)
+
+        if save:
+            self.storage.upsert_author(profile)
+            if merged_tweets:
+                self.storage.upsert_tweets(merged_tweets, extra_tags=[f"user:{handle.lower()}", "growth_cockpit"])
+
+        serialized = self._serialize_tweets(merged_tweets, same_author_usual=True)
+        prof_dict = profile.model_dump(exclude={"raw"})
+        quality_card = compute_account_quality_card(prof_dict, serialized)
+        blue_v_progress = compute_blue_v_progress(
+            serialized,
+            target_impressions=target_impressions,
+            known_90d_impressions=known_90d_impressions,
+        )
+
+        # Top velocity posts review (sorted by views_per_hour)
+        top_velocity_posts = sorted(
+            [t for t in serialized if (t.get("velocity") or {}).get("available")],
+            key=lambda t: float((t.get("velocity") or {}).get("views_per_hour") or 0.0),
+            reverse=True,
+        )[:12]
+
+        # Bidirectional interaction scan (`回我 X / 我回 Y`): inspect recent original post threads + stored outbound replies
+        interactions = None
+        if scan_interaction_threads > 0 and serialized:
+            recent_originals = sorted(
+                [t for t in serialized if not t.get("is_retweet") and not t.get("is_reply")],
+                key=lambda t: int(t.get("created_timestamp") or 0),
+                reverse=True,
+            )[: min(scan_interaction_threads, 12)]
+
+            sem = asyncio.Semaphore(4)
+
+            async def _fetch_replies(tid: str) -> list[TweetRecord]:
+                async with sem:
+                    try:
+                        th = await gql.get_thread(tid, max_replies=40)
+                        return th.replies
+                    except Exception:
+                        return []
+
+            reply_batches = await asyncio.gather(*(_fetch_replies(t["tweet_id"]) for t in recent_originals))
+            inbound_raw: list[TweetRecord] = []
+            seen_rep: set[str] = set()
+            for batch in reply_batches:
+                for r in batch:
+                    if r.tweet_id and r.tweet_id not in seen_rep:
+                        seen_rep.add(r.tweet_id)
+                        inbound_raw.append(r)
+
+            if save and inbound_raw:
+                self.storage.upsert_tweets(inbound_raw, extra_tags=[f"inbound_to:{handle.lower()}"])
+
+            outbound_stored = self.storage.get_outbound_replies_by_author(handle, limit=300)
+            interactions = summarize_bidirectional_interactions(
+                handle,
+                inbound_replies=[r.model_dump(exclude={"raw"}) for r in inbound_raw],
+                outbound_replies=outbound_stored,
+            )
+
+        return {
+            "ok": True,
+            "username": handle,
+            "profile": prof_dict,
+            "quality_card": quality_card,
+            "blue_v_progress": blue_v_progress,
+            "interactions_dashboard": interactions,
+            "top_velocity_posts": top_velocity_posts,
+            "sampled_posts_count": len(serialized),
+        }

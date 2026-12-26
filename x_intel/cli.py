@@ -30,9 +30,13 @@ def _print_output(data: dict[str, Any], as_json: bool) -> None:
         print("-" * 72)
         for idx, tw in enumerate(data["tweets"], 1):
             m = tw.get("metrics") or {}
+            vel = tw.get("velocity") or {}
+            views_str = f" 👁️{m.get('views')}" if m.get("views") is not None else ""
+            pace_str = f" [{vel.get('pace_badge')}]" if vel.get("pace_badge") else ""
+            radar_str = " 🎯抢前排" if (vel.get("reply_radar") or {}).get("hot") else ""
             print(
                 f"{idx}. @{tw.get('author_username', '?')} ({tw.get('created_at', '')}) "
-                f"[❤️{m.get('likes', 0)} 🔁{m.get('retweets', 0)} 💬{m.get('replies', 0)}]"
+                f"[❤️{m.get('likes', 0)} 🔁{m.get('retweets', 0)} 💬{m.get('replies', 0)}{views_str}]{pace_str}{radar_str}"
             )
             text = str(tw.get("text") or "").replace("\n", " ")
             print(f"   {text[:220]}")
@@ -297,6 +301,33 @@ def build_parser() -> argparse.ArgumentParser:
     psd = sub.add_parser("seeds", parents=[common], help="查看或一键挂载硅谷一手源 / 中国顶流 / 日本顶流 / 盲扫种子包")
     psd.add_argument("seed_action", nargs="?", choices=["list", "install"], default="list")
     psd.add_argument("--packs", default="", help="逗号分隔种子包名（留空代表全部）")
+
+    # search-lists (Guest TickerPostsQuery Lists)
+    psl = sub.add_parser("search-lists", parents=[common], help="免登录按关键词搜索公开 X 行业列表（TickerPostsQuery）")
+    psl.add_argument("query", help="列表搜索关键词")
+    psl.add_argument("--limit", type=int, default=20)
+
+    # reply-radar (🎯 front-row reply opportunity & hourly velocity scanner)
+    prr = sub.add_parser("reply-radar", parents=[common], help="🎯 蓝 V 抢前排神评与实时每小时曝光流速扫描雷达")
+    prr.add_argument("--accounts", default="", help="逗号分隔指定博主（留空则用 --seed-pack）")
+    prr.add_argument("--seed-pack", default="cn_ai_benchmarks")
+    prr.add_argument("--no-trending", action="store_true")
+    prr.add_argument("--community", default="", help="可选公开社群 ID")
+    prr.add_argument("--query", default="", help="可选登录态关键词")
+    prr.add_argument("--window", type=int, default=180, help="时间窗口（分钟）")
+    prr.add_argument("--min-followers", type=int, default=1000)
+    prr.add_argument("--max-replies", type=int, default=80)
+    prr.add_argument("--limit", type=int, default=20)
+    prr.add_argument("--no-save", action="store_true")
+
+    # growth-cockpit (📊 Blue-V 5M/500K ETA + 0-100 quality card + bidirectional interactions)
+    pgc = sub.add_parser("growth-cockpit", parents=[common], help="📊 蓝 V 增长驾驶舱（每小时流速复盘 + 5M达标预测 + 0-100质量名片 + 双向互动透视）")
+    pgc.add_argument("username", help="目标 @username、主页 URL 或纯数字 user_id")
+    pgc.add_argument("--target", type=int, default=5_000_000, help="90天目标曝光门槛（如 5000000 或 500000）")
+    pgc.add_argument("--known-90d", type=int, default=None, help="可选：填入后台已知 90 天累计曝光数")
+    pgc.add_argument("--sample-limit", type=int, default=80)
+    pgc.add_argument("--threads", type=int, default=6, help="扫描最新多少条主贴评论区统计双向互动")
+    pgc.add_argument("--no-save", action="store_true")
 
     return p
 
@@ -594,6 +625,39 @@ async def _run(args: argparse.Namespace) -> int:
             packs=_split_csv(args.packs) or None,
         )
         _print_output(res, True if args.json else False)
+        return 0
+
+    if args.command == "search-lists":
+        res = await svc.search_lists(args.query, limit=args.limit)
+        _print_output(res, True)
+        return 0
+
+    if args.command == "reply-radar":
+        res = await svc.reply_radar(
+            accounts=_split_csv(args.accounts) or None,
+            seed_pack=args.seed_pack,
+            include_trending=not args.no_trending,
+            community_id=args.community,
+            query=args.query,
+            window_minutes=args.window,
+            min_followers=args.min_followers,
+            max_existing_replies=args.max_replies,
+            limit=args.limit,
+            save=not args.no_save,
+        )
+        _print_output(res, True)
+        return 0
+
+    if args.command == "growth-cockpit":
+        res = await svc.growth_cockpit(
+            args.username,
+            target_impressions=args.target,
+            known_90d_impressions=args.known_90d,
+            sample_limit=args.sample_limit,
+            scan_interaction_threads=args.threads,
+            save=not args.no_save,
+        )
+        _print_output(res, True)
         return 0
 
     return 1

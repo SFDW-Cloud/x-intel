@@ -371,6 +371,54 @@ def create_app(data_dir: Optional[str] = None) -> FastAPI:
     async def radar_seeds(action: str = "list") -> dict[str, Any]:
         return service.seed_packs(action=action)
 
+    @app.get("/api/search/lists")
+    async def search_lists(query: str, limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+        try:
+            return await service.search_lists(query, limit=limit)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/growth/reply-radar")
+    async def growth_reply_radar(
+        seed_pack: str = "cn_ai_benchmarks",
+        include_trending: bool = True,
+        community_id: str = "",
+        query: str = "",
+        window_minutes: int = 180,
+        min_followers: int = 1000,
+        max_existing_replies: int = 80,
+        limit: int = Query(default=20, ge=1, le=60),
+    ) -> dict[str, Any]:
+        return await service.reply_radar(
+            seed_pack=seed_pack,
+            include_trending=include_trending,
+            community_id=community_id,
+            query=query,
+            window_minutes=window_minutes,
+            min_followers=min_followers,
+            max_existing_replies=max_existing_replies,
+            limit=limit,
+        )
+
+    @app.get("/api/growth/cockpit/{username}")
+    async def growth_cockpit(
+        username: str,
+        target_impressions: int = 5_000_000,
+        known_90d_impressions: Optional[int] = None,
+        sample_limit: int = Query(default=80, ge=10, le=400),
+        scan_interaction_threads: int = Query(default=6, ge=0, le=12),
+    ) -> dict[str, Any]:
+        try:
+            return await service.growth_cockpit(
+                username,
+                target_impressions=target_impressions,
+                known_90d_impressions=known_90d_impressions,
+                sample_limit=sample_limit,
+                scan_interaction_threads=scan_interaction_threads,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     # ---------- Standard MCP Streamable HTTP Endpoint (/mcp) ----------
 
     @app.get("/mcp")

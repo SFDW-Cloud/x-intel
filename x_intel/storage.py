@@ -895,6 +895,45 @@ class IntelStorage:
             rows = conn.execute("SELECT * FROM collection_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
+    def get_metric_histories_batch(self, tweet_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
+        cleaned = list(dict.fromkeys(str(t).strip() for t in (tweet_ids or []) if str(t).strip()))
+        if not cleaned:
+            return {}
+        out: dict[str, list[dict[str, Any]]] = {}
+        with self._connect() as conn:
+            for i in range(0, len(cleaned), 200):
+                chunk = cleaned[i : i + 200]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"""
+                    SELECT tweet_id, captured_at, likes, retweets, replies, quotes, bookmarks, views
+                    FROM tweet_metric_history
+                    WHERE tweet_id IN ({placeholders})
+                    ORDER BY id ASC
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                for r in rows:
+                    out.setdefault(str(r["tweet_id"]), []).append(dict(r))
+        return out
+
+    def get_outbound_replies_by_author(self, author_username: str, limit: int = 250) -> list[dict[str, Any]]:
+        u = (author_username or "").strip().lstrip("@").lower()
+        if not u:
+            return []
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT tweet_id, text, in_reply_to_tweet_id, in_reply_to_username, created_at
+                FROM tweets
+                WHERE lower(author_username) = ? AND in_reply_to_username != ''
+                ORDER BY created_timestamp DESC
+                LIMIT ?
+                """,
+                (u, limit),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def get_stats(self) -> dict[str, Any]:
         with self._connect() as conn:
             total_tweets = conn.execute("SELECT COUNT(*) FROM tweets").fetchone()[0]
