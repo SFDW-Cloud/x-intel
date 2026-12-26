@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "x-intel"
-version = "1.3.0"
+version = "1.4.0"
 description = "Headless AI-native X.com (Twitter) intelligence, Guest-First quota saver, 6-layer anti-bubble viral radar, creator paid-subscriber inspection, account archeology, and SQLite FTS5 knowledge base (31 MCP tools over stdio + Streamable HTTP + CLI + REST API)"
 readme = "README.md"
 license = {text = "MIT"}

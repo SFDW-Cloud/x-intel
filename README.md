@@ -2,7 +2,7 @@
 
 **X-Intel** 是专为 **AI Agent 与开发者** 打造的**无界面静默后台（Headless）X.com (Twitter) 信息搜索、情报采集与本地 SQLite FTS5 知识库总控引擎**。
 
-传统 X 数据获取往往面临官方 API 昂贵、浏览器爬虫弹窗占资源且易触发前端水合阻塞、第三方公共接口频繁 500/503 限流以及**静态关注名单导致严重信息茧房**等痛点。X-Intel (`v1.3.0`) 内置了基于 **X 2026 Web 原生纯 HTTP GraphQL 协议** 的自包含极速引擎（`x_graphql` + **Guest-First 自动省流网关**）、**六维反信息茧房全网破圈雷达（含海外开发者社群零配额 Demo 视频流）** 与 **6 大可插拔数据源智能路由**，在**不弹窗、不抢占桌面焦点、免配置 API Key 即可开箱运行**的前提下，通过标准 **Model Context Protocol (MCP · 双通道 `Stdio` + `Streamable HTTP`)**、**纯 JSON CLI** 与 **REST OpenAPI**，将全部 **31 个模块化情报工具** 与 **4 个结构化状态资源** 完整开放给本机及云端所有主流 AI 客户端。
+传统 X 数据获取往往面临官方 API 昂贵、浏览器爬虫弹窗占资源且易触发前端水合阻塞、第三方公共接口频繁 500/503 限流以及**静态关注名单导致严重信息茧房**等痛点。X-Intel (`v1.4.0`) 内置了基于 **X 2026 Web 原生纯 HTTP GraphQL 协议** 的自包含极速引擎（`x_graphql` + **纯 Python `0.07ms` 免浏览器离线 `txid` 签名** + **Guest-First 自动省流网关**）、**每小时/每分钟曝光流速与蓝 V 增长驾驶舱（含 🎯 抢前排神评雷达 & 双向互动看板）**、**六维反信息茧房全网破圈雷达** 与 **6 大可插拔数据源智能路由**，在**不弹窗、不抢占桌面焦点、免配置 API Key 即可开箱运行**的前提下，通过标准 **Model Context Protocol (MCP · 双通道 `Stdio` + `Streamable HTTP`)**、**纯 JSON CLI** 与 **REST OpenAPI**，将全部 **34 个模块化情报与增长工具** 与 **4 个结构化状态资源** 完整开放给本机及云端所有主流 AI 客户端。
 
 - **作者 X (Twitter)**：[@zhanx888](https://x.com/zhanx888)
 - **作者 Telegram**：[@zhanx888](https://t.me/zhanx888)
@@ -13,8 +13,9 @@
 
 ## 核心特性概览
 
-- **纯 HTTP 原生 GraphQL 免 Key 开箱即用（自带 `429` 秒换 `guest_token` 无限续航）**：内置仅 ~290KB 的自包含 862 个 GraphQL 操作字典（完整开放全部 603 个只读 Query）；当免登录连续高频请求触发单 `guest_token` 的 `429` 限流时，底层零等待自动申请新 `guest_token` 原地满血续航。**无需 API Key、无需账号 Cookie、无需启动浏览器渲染页面**，克隆仓库即可秒级查询单帖详情、万字 X Article 长文、完整对话线程与精选高赞评论、博主完整画像、**纯数字 `user_id` 反查**、**博主近期原创 + 历史高赞代表作 + 深度分页精选高光（支持连翻数百条）+ `syndication` 百条缓存无感聚合**、**全球实时热榜爆款帖**及**公开社群动态**。
-- **单号静默登录 & 多账号 Cookie 号池自动轮换**：支持导入单号 `auth_token` + `ct0` 或配置多账号 `cookie_pool` 负载均衡；当单号触发 HTTP `429` 速率限制时，自动将该账号冷却 15 分钟并零中断切至池内下一健康账号，同时内置 ~0.8ms 离线无头 `x-client-transaction-id` 按需签名守护进程，毫秒级解锁全站搜索、搜博主（People + Typeahead）、无限翻页、X Lists 与个人书签同步。
+- **纯 HTTP 原生 GraphQL 免 Key 开箱即用（自带 `429` 秒换 `guest_token` 无限续航 + 免登录 `TickerPostsQuery` 搜人/搜列表）**：内置仅 ~320KB 的自包含 862 个 GraphQL 操作字典（完整开放全部 603 个只读 Query）；当免登录连续高频请求触发单 `guest_token` 的 `429` 限流时，底层零等待自动申请新 `guest_token` 原地满血续航。**无需 API Key、无需账号 Cookie、无需启动浏览器渲染页面**，克隆仓库即可秒级查询单帖详情、双通道万字 X Article 长文、完整对话线程与精选高赞评论、博主完整画像、**免登录原生分页搜博主（`People`）与搜公开行业列表（`Lists`）**、**纯数字 `user_id` 批量反查**、**大 V 真实付费订阅真粉数透视**、**账号建号首推考古**、**千条精选高光深翻**、**全球实时热榜**及**公开社群演示视频流**。
+- **原生每小时曝光流速、🎯 抢前排神评雷达与蓝 V 5M 增长驾驶舱**：所有工具返回的每条推文均自动附带 `velocity` 指标（**每小时曝光 `views_per_hour`**、**每分钟曝光 `views_per_minute`**、`🌱萌芽~🌋喷发` 五档热度徽标、基于 SQLite 历史快照的二阶瞬时加速度 `📈加速起飞` 及相对作者日常发酵中位曝光的爆发倍数）；内置 `x_reply_radar` 主动扫描刚发出的高流速低评论热帖抢占前排，内置 `x_growth_cockpit` 一键输出 500K/5M 曝光达标进度预测、0-100 粉丝质量指数名片与 `回我 X · 我回 Y` 双向互动看板。
+- **纯 Python `0.07ms` 离线 `txid` 签名 + Guest-First 省流网关 + 多号池 365 天滚动保活**：完整还原 X 2026 `x-client-transaction-id` 纯 Python 算法（无需启动 Node 或无头浏览器，与官方 JS 逐字节 SHA-256 对拍一致）；开启 **Guest-First 自动省流路由**（19 个公开读操作自动优先走免登录通道，节省 ~70% 登录号配额），支持多账号 `cookie_pool` 429 自动冷却切号、`Set-Cookie` 365 天滚动续期与 `403 CSRF` 自愈。
 - **6 大可插拔数据源智能降级（`auto`）**：统一编排 `x_graphql`（内置纯 HTTP 主力）、`x_api`（官方 API v2）、`twitterapi_io`、`apify`、`browser`（Playwright 静默无头兜底）与 `public`（Bing RSS + FxTwitter/oEmbed 水合兜底），自动识别 Windows / 环境变量代理并透明降级。
 - **本地 SQLite + FTS5 中英文混合知识库**：采集到的所有推文与博主画像自动按 `tweet_id` 去重落盘，记录点赞/转发/浏览量变化曲线，支持毫秒级中英文混合全文检索、自定义标签与研究笔记沉淀、Watchlist 定时监控增量同步，以及一键导出 Markdown 情报简报（可选接入任意 OpenAI 兼容模型自动生成中文研报摘要）。
 - **全生态多 Agent 客户端兼容（17 款主流 AI 客户端 + 远程工作流）**：同时提供 **Stdio MCP**、**Streamable HTTP MCP (`/mcp`)**、**CLI (`--json`)** 与 **FastAPI OpenAPI (`/docs`)**，内置一键检测与无损配置写入器（修改前自动备份原配置）。
@@ -23,7 +24,7 @@
 
 ## 快速开始（1 分钟开箱即用）
 
-环境要求：**Python 3.10+**（可选：Node.js 18+ 与本地 Chrome / Edge / Chromium 用于登录态按需离线 `txid` 签名）。
+环境要求：**Python 3.10+**（纯 Python 开箱即跑，已内置零浏览器依赖的 `PyTxIdEngine` 离线签名引擎）。
 
 ### 1. 克隆仓库并安装依赖
 
@@ -63,9 +64,18 @@ python -m x_intel trending --limit 10
 # 免登录深挖推文完整连载 Thread + 高赞评论区，并导出 Markdown 归档
 python -m x_intel thread https://x.com/jack/status/20 --export
 
-# 搜索关键词帖子 / 搜索领域博主
-python -m x_intel search "AI agent" --limit 10
+# 免登录扫描对标大 V 刚发出的高每小时曝光热帖（🎯 抢前排神评雷达）
+python -m x_intel reply-radar --seed-pack cn_ai_benchmarks --limit 10
+
+# 免登录运行蓝 V 增长驾驶舱（每小时流速复盘 + 5M 曝光进度 + 0-100 质量名片 + 双向互动透视）
+python -m x_intel growth-cockpit zhanx888 --target 5000000
+
+# 免登录搜领域博主（TickerPostsQuery People）与公开行业列表（Lists）
 python -m x_intel search-users "AI" --limit 10
+python -m x_intel search-lists "AI" --limit 10
+
+# 搜索关键词帖子
+python -m x_intel search "AI agent" --limit 10
 
 # 在本地 SQLite FTS5 知识库中全文检索已收集内容
 python -m x_intel kb "agent" --sort likes --limit 20
@@ -108,11 +118,13 @@ python -m x_intel serve --host 127.0.0.1 --port 18765
 
 ---
 
-## 全部 31 个模块化 MCP 工具与 4 个资源逐一详解
+## 全部 34 个模块化 MCP 工具与 4 个资源逐一详解
 
-### 零、六维反信息茧房 × 中国区/日本区双账号爆款选题雷达（4 个）
+### 零、蓝 V 流量增长台、每小时曝光流速与六维反信息茧房雷达（6 个）
 | 工具名称 | 免 Cookie | 功能详解 |
 | :--- | :---: | :--- |
+| `x_reply_radar` | ✅ | **🎯 蓝 V 抢前排神评与实时每小时曝光流速雷达（v1.4.0 新增）**：免登录并发扫描对标大 V / 种子包 / 公开社群 / 全球热榜刚发出的新帖，实时计算**每小时曝光（`views_per_hour`）**、**每分钟曝光（`views_per_minute`）**、五档热度（`🌱萌芽 / 🍃起风 / 🌊涌浪 / 🔥沸腾 / 🌋喷发`）、SQLite 二阶瞬时加速度（`📈加速起飞`）与评论区前排空旷度，按 0~100 抢前排收益分排序输出当下最值得抢评的起飞热帖。 |
+| `x_growth_cockpit` | ✅ | **📊 蓝 V 增长驾驶舱（v1.4.0 四合一看板）**：对任意账号一键输出 ① 每小时曝光流速最高爆帖复盘榜（含相对日常发酵中位曝光倍数）、② 蓝 V 创作者收益 500K / 5M 曝光达标进度、日均流速与预计达标天数（`eta_days`）、③ 0~100 粉丝质量指数名片（13 大赛道识别 + 疑似互粉号排雷）、④ `回我 X · 我回 Y` 双向互动关系透视 Dashboard。 |
 | `x_radar_scan` | ✅（有兜底） | **六维反信息茧房爆款狩猎雷达**：同时执行 ① 零预设全网英/日/中高赞盲扫（抓关注名单外的野生黑马流量池）、② Quote 引用逆向溯源与高撬动比新流量池自动入库、③ 全球实时热榜与突发新模型代号挖掘、④ 硅谷核心主创+中日顶流括号暗桩彩蛋显微镜（抓 `(reset button)` 等剧透与免费额度/GitHub 首发）、⑤ 中⇄英⇄日跨区搬运饱和度检测、⑥ **零登录配额海外开发者社群（如 Build in Public）纯演示视频/热门新工具流**，直接输出中国号与日本号双语 Quote 切入方案（自动溯源最上游一手原帖链接 `upstream_original_url`）。 |
 | `x_discover_pools` | ✅（有兜底） | **未知野生流量池拓荒与晋升**：列出所有在固定名单外自动发现的高粉丝撬动比黑马账号（`list`）、按语种发起纯陌生人破圈探针（`probe`）、或一键将黑马转正加入长期 Watchlist（`promote` / `dismiss`）。 |
 | `x_arbitrage_check` | 需搜索源 | **中⇄英⇄日跨语种信息差蓝海验真器**：输入任意海外原帖 URL/ID 或新工具/新梗词，实时对比简中（`lang:zh`）与日推（`lang:ja`）的已有搬运帖与最高赞竞争态势，输出 0~100 蓝海指数与双号差异化打法。 |
@@ -138,16 +150,17 @@ python -m x_intel serve --host 127.0.0.1 --port 18765
 | `x_batch_users` | ✅ | **免登录批量数字 User ID 反查（v1.3.0 新增）**：单次请求免登录批量反查多达百个纯数字 `user_ids` 的博主账号档案（零采集号配额消耗）。 |
 | `x_creator_monetization` | ✅ | **创作者真假变现力透视（v1.3.0 新增）**：免登录直接查出任意大 V 拥有多少**真实掏钱的付费订阅粉丝（`subscriber_count`）**、付费专属帖数与每万粉付费转化率，一眼识别刷数据水号与真赚钱大佬。 |
 | `x_account_archeology` | ✅（登录更准） | **账号考古与人生第一条推文挖掘机（v1.3.0 新增）**：精确到毫秒提取建号时间，结合登录态建号时间窗极速狙击与免登录高光触底深翻双引擎，秒级挖出博主人生第一条推文并自动鉴定清帖/买来改名的假老号。 |
-| `x_search_users` | ✅（有兜底） | **按领域关键词或昵称搜博主**：登录态并发调用 X 原生 `People` 搜索与 `Typeahead` 实时联想；免登录态自动通过精确账号探测 + 热门话题推文作者聚合发现相关领域活跃大 V 并按粉丝量排序。 |
+| `x_search_users` | ✅ | **免登录原生分页搜博主（v1.4.0 突破）**：免登录态直连 `TickerPostsQuery(product='People')` 原生分页搜索并自动并发补全粉丝计数（0 登录配额损耗）；登录态并发融合 `People` + `Typeahead` 实时联想。 |
 | `x_user_timeline` | ✅ | **博主多维分栏时间线（v1.3.0 千条免登录深翻加固）**：支持 `tab` 切换 `tweets`、`originals`、`highlights`（**已修复服务端 `sortByMostLiked` 吞游标问题，免登录零配额支持一口气深翻 1,000+ 条历史高光爆款并在本地按热度重排**）、`articles`、`photos`、`videos`。 |
 | `x_followers` | 需 Cookie | 拉取指定博主的粉丝列表（返回结构化 `users[]` 画像数组与下一页分页 `cursors`，自动存入本地博主库）。 |
 | `x_following` | 需 Cookie | 拉取指定博主的关注列表（返回结构化 `users[]` 画像数组与下一页分页 `cursors`，自动存入本地博主库）。 |
 
-### 四、全球实时热榜、列表（Lists）与公开社群（Communities）（4 个）
+### 四、全球实时热榜、列表（Lists）与公开社群（Communities）（5 个）
 | 工具名称 | 免 Cookie | 功能详解 |
 | :--- | :---: | :--- |
-| `x_trending` | ✅ | **免登录全球实时热榜**：直连 `GlobalTrending*LoggedOut` 原生接口，无需登录即可一键拉取 X 当下全球实时热议爆款推文并自动打标入库。 |
+| `x_trending` | ✅ | **免登录全球实时热榜**：直连 `GlobalTrending*LoggedOut` 原生接口，无需登录即可一键拉取 X 当下全球实时热议爆款推文（附实时每小时曝光流速）并自动打标入库。 |
 | `x_explore` | 需 Cookie | 获取登录账号的个性化 Explore 探索页趋势与推荐流。 |
+| `x_search_lists` | ✅ | **免登录全网公开行业列表搜索（v1.4.0 新增）**：直连 `TickerPostsQuery(product='Lists')` 免登录连续翻页搜索高价值 X 列表，返回成员数、关注人数、创建者与直达链接并按订户数排序。 |
 | `x_list_tweets` | 需 Cookie/API | 输入 X List 链接或纯数字 List ID，拉取行业精选列表的最新推文流并自动归档。 |
 | `x_community_tweets` | ✅ | **免登录公开社群深度寻宝（v1.3.0 升级）**：同步提取社群人数、主题与发帖版规（`rules`），支持切换 `mode="media"`（专门只捞带演示视频/动图的一手新工具）、`"ranked"`（社群热门排行流）与 `"latest"`（最新流）。 |
 
@@ -210,13 +223,16 @@ x-intel/
 ├── requirements.txt                # 极简核心依赖清单（httpx / pydantic / fastapi / uvicorn）
 ├── .env.example                    # 环境变量配置模板
 ├── x_intel/
-│   ├── graphql_client.py           # 内置 X 2026 纯 HTTP 异步 GraphQL 引擎（含多号池轮换、双模解析与自动翻页）
-│   ├── xrev_assets/                # 自包含 862 个 GraphQL 操作字典（开放 603 个只读 Query）与 ~0.8ms 离线无头 txid 生成器
+│   ├── graphql_client.py           # 内置 X 2026 纯 HTTP 异步 GraphQL 引擎（Guest-First 省流网关、多号池轮换与 365 天保活）
+│   ├── txid_pure.py                # 纯 Python 0.07ms 零浏览器离线 x-client-transaction-id 签名引擎
+│   ├── growth_lens.py              # 每小时/每分钟曝光流速、五档热度、SQLite 二阶加速度、🎯 抢回复雷达与蓝 V 5M 驾驶舱引擎
+│   ├── radar.py                    # 六维反信息茧房全网破圈狩猎与中/英/日跨语种套利雷达引擎
+│   ├── xrev_assets/                # 自包含 862 个 GraphQL 操作字典（开放 603 个只读 Query）与签名种子资源
 │   ├── providers/                  # 6 大可插拔数据源适配器与 auto 智能降级路由器
-│   ├── storage.py                  # SQLite WAL + FTS5 中英文混合全文检索与互动历史知识库
+│   ├── storage.py                  # SQLite WAL + FTS5 中英文混合全文检索与互动增长历史快照知识库
 │   ├── digest.py                   # Markdown 研究简报生成器与可选 OpenAI 兼容 LLM 总结器
 │   ├── service.py                  # 统一业务编排层
-│   ├── mcp_server.py               # 标准 UTF-8 Stdio MCP Server（31 个工具 + 4 个资源）
+│   ├── mcp_server.py               # 标准 UTF-8 Stdio MCP Server（34 个工具 + 4 个资源）
 │   ├── api_server.py               # Streamable HTTP MCP (/mcp) + Headless REST OpenAPI + 定时同步服务
 │   ├── client_installer.py         # 17 款主流 AI 客户端自动识别、备份与无损配置注入器
 │   ├── refresh_ops.py              # 在线 GraphQL queryId 与 txid 种子热更新模块
