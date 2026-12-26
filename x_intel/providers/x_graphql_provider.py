@@ -377,7 +377,7 @@ class XGraphQLProvider(BaseProvider):
         else:
             detail = (
                 "纯 HTTP 匿名 Guest Token 模式开箱即用：免 Key 直连单推文、X 长文、完整对话树+高赞评论、"
-                "博主资料、近期原创/高光推文、纯数字 User ID 反查与全球实时热榜（填入 auth_token 或 cookie_pool 可解锁全站搜索与无限翻页）"
+                "博主资料、免登录搜博主(People)/搜列表(Lists)、千条高光深翻、数字 User ID 反查与全球实时热榜"
             )
         return ProviderHealth(
             name=self.name,
@@ -595,16 +595,21 @@ class XGraphQLProvider(BaseProvider):
 
     # ==================== Extended Native GraphQL Capabilities ====================
 
-    async def search_users_native(self, query: str, *, limit: int = 20) -> list[AuthorProfile]:
-        if not self.has_auth_cookies():
-            raise ProviderNotConfiguredError("原生 People/Typeahead 搜人需要 x_auth_token + x_ct0")
+    async def search_users_native(self, query: str, *, limit: int = 20, hydrate_followers: bool = True) -> list[AuthorProfile]:
+        """Search creators natively in BOTH Guest mode (`TickerPostsQuery` People, paginated!) and Auth mode (`People` + `Typeahead`)."""
         client = self._get_client()
-        try:
-            people_task = client.search_users(query, limit=limit)
-            ta_task = client.typeahead(query)
-            import asyncio
+        import asyncio
 
-            people_raw, ta_res = await asyncio.gather(people_task, ta_task, return_exceptions=True)
+        try:
+            if self.has_auth_cookies():
+                people_raw, ta_res = await asyncio.gather(
+                    client.search_users(query, limit=limit),
+                    client.typeahead(query),
+                    return_exceptions=True,
+                )
+            else:
+                people_raw = await client.search_users(query, limit=limit, force_guest=True)
+                ta_res = {}
         except Exception as exc:
             raise self._wrap_exc(exc) from exc
 
@@ -619,7 +624,33 @@ class XGraphQLProvider(BaseProvider):
                 if prof and prof.username and prof.username.lower() not in seen:
                     seen.add(prof.username.lower())
                     merged.append(prof)
+
+        # `TickerPostsQuery` guest nodes omit relationship_counts; hydrate top candidates concurrently via guest `get_user`
+        if hydrate_followers and merged:
+            need_hydrate = [i for i, p in enumerate(merged[: min(len(merged), 16)]) if p.followers_count == 0 and p.username]
+            if need_hydrate:
+                sem = asyncio.Semaphore(6)
+
+                async def _hyd(idx: int) -> None:
+                    async with sem:
+                        try:
+                            full = await self.get_user_profile(merged[idx].username)
+                            if full and full.username:
+                                merged[idx] = full
+                        except Exception:
+                            pass
+
+                await asyncio.gather(*(_hyd(i) for i in need_hydrate))
+
         return merged[:limit]
+
+    async def search_lists_native(self, query: str, *, limit: int = 20) -> list[dict[str, Any]]:
+        """Search public X Lists by keyword (works in zero-login Guest mode via `TickerPostsQuery` product='Lists'!)."""
+        client = self._get_client()
+        try:
+            return await client.search_lists(query, limit=limit)
+        except Exception as exc:
+            raise self._wrap_exc(exc) from exc
 
     async def get_trending(self, *, limit: int = 25, search_tab: bool = False) -> list[TweetRecord]:
         client = self._get_client()
